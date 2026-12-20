@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ラッコの貝あつめ</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#95e3de;color:#15455a;font: bold 16px "Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;text-align:center}
+main{position:relative;isolation:isolate;margin:auto;max-width:480px;min-height:100dvh;background:linear-gradient(#97e6fa,#fffad9 20%,#50cecf 21%,#179ea8 84%);overflow:hidden;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+button{font:inherit;color:inherit;min-height:44px;min-width:44px;border:none;background:#fffdf0;border-radius:50px;touch-action:manipulation;cursor:pointer;padding:0;box-shadow:0 3px #12678044;-webkit-tap-highlight-color:transparent}
+button:active:enabled{transform:translateY(2px)}button:disabled{cursor:default}
+header{display:flex;align-items:center;gap:9px;padding:12px 18px 0;position:relative;z-index:1}
+h1{margin:0 auto 0 0;font-size:clamp(19px,5.7vw,26px);letter-spacing:.03em;font-weight:1000;text-shadow:0 2px white}
+header button{font-size:23px;display:grid;place-items:center}
+#sound[aria-pressed=false]{text-decoration:line-through;color:#718993}
+#scene{width:100%;height:clamp(128px,22dvh,200px);margin-top:-6px;display:block}
+#sea{position:relative;background:linear-gradient(#42c8c7,#1da6b1 80%,#38c3bd);flex:1;display:flex;flex-direction:column;justify-content:space-evenly;padding-bottom:28px}
+#spark{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#spark i{position:absolute;border:1.5px solid #ffffff63;border-radius:50%;box-shadow:inset 1px 2px #ffffff40}
+.stats{display:flex;justify-content:space-between;align-items:center;margin:0 auto;width:89%;max-width:390px;color:white;font-size:15px;text-shadow:0 1px 2px #117984;position:relative}
+.stats span{background:#137d8eb3;border-radius:24px;padding:6px 15px}
+#board{width:min(91%,47dvh,396px);min-width:276px;aspect-ratio:1;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr);margin:8px auto 4px;position:relative}
+.cell{position:relative;background:none;box-shadow:none;border-radius:30%;display:grid;place-items:center}
+.cell svg{position:absolute;width:96%;height:96%;filter:drop-shadow(0 4px 0 #09667866)}
+.cell b{position:relative;font:1000 clamp(23px,3.9dvh,34px) Arial,sans-serif;text-shadow:0 2px #ffffffb3}
+.cell:disabled:not(.taken){opacity:.42}
+.cell.ready:after,.cell.pick:after{content:"";position:absolute;right:5%;top:6%;width:10px;height:10px;border-radius:50%;background:white;border:2px solid #1b8c90}
+.cell.pick:after{content:"✓";background:#15516a;border:2px solid white;color:white;width:21px;height:21px;font-size:15px}
+.cell.pick{background:#fffaab80;box-shadow:inset 0 0 0 3px #fffbb1;transform:scale(.94)}
+.cell.taken{background:#096b7c40;border-radius:50%;transform:scale(.7);box-shadow:inset 0 5px #096b7c33}
+.cell.taken:after{content:"✧";color:#99ece2;font-size:28px}
+footer{background:#fff4d8;position:relative;padding:2px 5% calc(16px + env(safe-area-inset-bottom))}
+.wave{position:absolute;width:100%;height:28px;left:0;top:-27px}
+p{margin:6px auto 14px;font-size:clamp(13px,3.7vw,16px)}
+.controls{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#undo{background:#fffdfa;border:2px solid #ebd9b7;width:24%;height:54px;font-size:15px}
+#undo:disabled{color:#998d78}
+#give{width:42%;height:55px;background:#d8dfd7;color:#536b70;box-shadow:0 4px #acbcb6;font-size:19px}
+#give:enabled{background:#ff795b;color:#522b2b;box-shadow:0 4px #d34c3c}
+#total{font-size:29px;color:#137383}small{font-size:13px;display:block}
+dialog{border:0;border-radius:24px;background:#fff7e0;color:inherit;width:min(90%,360px);padding:22px}
+dialog::backdrop{background:#07374899}dialog p{text-align:left;line-height:1.8}dialog button{background:#147c89;color:white;padding:0 26px}
+#warning{font-size:13px;color:#9d4030}
+@media(max-height:700px){#scene{height:120px}header{padding-top:4px}#board{margin:2px auto}footer{padding-bottom:calc(9px + env(safe-area-inset-bottom))}p{margin:2px auto 6px}}
+</style>
+</head><body>
+<main>
+<header><h1>ラッコの貝あつめ</h1><button type="button" id="sound" aria-label="音">♫</button><button type="button" id="help" aria-label="遊び方">?</button></header>
+<dialog id="rules"><h2>遊び方</h2><p>上下左右につながる貝をタップ。選んだ貝のどこからでも、白い丸がついた貝へ広げられます。</p><p>合計が10になったら「わたす」。残った貝も10ずつに分けて、4回で海を空っぽにしましょう。</p><p>「戻す」で最後の1枚、または直前に渡したひと組を戻せます。時間制限はありません。</p><button type="button" id="closeHelp" onclick="this.closest('dialog').close()">海にもどる</button></dialog>
+<svg id="scene" viewBox="0 0 414 176" preserveAspectRatio="none" aria-hidden="true">
+<circle cx="333" cy="45" r="29" fill="#fff19c" stroke="#fff8c8" stroke-width="6"/>
+<path fill="#fffef2" d="M-10 50q6-22 28-17c8-32 51-28 54 0q25-5 32 17ZM288 65q5-16 26-13c8-18 33-19 40-1q22-6 27 14Z"/>
+<path fill="#61bcab" d="M0 80Q26 44 66 78Q91 55 130 92H0M302 90Q355 47 375 72Q401 55 414 55V96Z"/>
+<path fill="#ffdfa3" d="M0 78Q74 82 126 95H0M315 91L414 75V94Z"/>
+<path fill="#42c8c7" d="M0 91Q51 83 95 91T199 91T309 91T414 91V176H0Z"/>
+<g fill="none" stroke="#ccfff2" stroke-width="3" stroke-linecap="round"><path d="M15 102h32m9 0h6m29 16h31m203-17h51m-28 35h40M38 144h45m-22 12h9m226-3h26"/><ellipse cx="206" cy="143" rx="106" ry="13"/></g>
+<g stroke="#593d35" stroke-width="3.5" stroke-linejoin="round" fill="#a9704c">
+<path d="M143 143Q144 89 207 86Q270 89 271 143Q211 161 143 143Z"/>
+<ellipse cx="207" cy="131" rx="45" ry="20" fill="#ffda9f" stroke="none"/>
+<circle cx="151" cy="45" r="15"/><circle cx="263" cy="45" r="15"/>
+<path d="M142 73C142 30 172 14 207 14S272 30 272 73C275 130 139 130 142 73Z"/>
+<path fill="#ffdfb0" stroke="none" d="M150 77Q150 46 182 44Q198 45 207 54Q216 45 232 44Q264 46 264 77C264 121 150 121 150 77"/>
+<g fill="#362c30" stroke="none"><circle cx="180" cy="68" r="6"/><circle cx="234" cy="68" r="6"/><path d="M199 72Q207 68 215 72Q215 78 207 80Q199 78 199 72"/></g>
+<g fill="white" stroke="none"><circle cx="178" cy="66" r="2"/><circle cx="232" cy="66" r="2"/></g>
+<path d="M207 79v4q-4 7-10 1m10-1q4 7 10 1M165 79l-28-4m28 10-25 6m109-12 28-4m-28 10 25 6" fill="none" stroke-width="2.3" stroke-linecap="round"/>
+<path stroke="#f99983" stroke-width="8" stroke-linecap="round" d="M171 80h6m60 0h6"/>
+<path fill="#ff9991" d="M207 148L176 122Q170 107 185 107Q189 96 198 102Q207 90 216 102Q225 96 229 107Q244 107 238 122Z"/>
+<path stroke="#fff1ca" stroke-width="3" d="M207 106v30m-15-26 10 26m20-26-10 26"/>
+<ellipse cx="174" cy="129" rx="19" ry="13" transform="rotate(24 174 129)"/><ellipse cx="240" cy="129" rx="19" ry="13" transform="rotate(-24 240 129)"/>
+</g>
+<path fill="#42c8c7" stroke="#e0fffa" stroke-width="4" stroke-linecap="round" d="M125 143q20 8 41 2t41 0t41 0t41 0"/>
+<path fill="#fffbd1" d="M107 57l4 11 9 4-9 3-4 11-4-11-9-3 9-4ZM303 107l3 10 8 3-8 3-3 10-3-10-8-3 8-3Z"/>
+</svg>
+<section id="sea">
+<div id="spark"></div>
+<div class="stats"><span id="level"></span><span id="progress"></span></div>
+<div id="board"></div>
+</section>
+<footer>
+<svg class="wave" viewBox="0 0 414 28" preserveAspectRatio="none"><path fill="#dafff4" d="M0 7Q50 20 105 8T211 9T314 9T414 7V28H0Z"/><path fill="#fff4d8" d="M0 13Q50 26 105 14T211 15T314 15T414 13V28H0Z"/></svg>
+<p id="msg" role="status"></p>
+<div class="controls"><button type="button" id="undo">↶ 戻す</button><div><small>合計</small><span id="total"></span> / 10</div><button type="button" id="give">わたす</button></div>
+<div id="warning"></div>
+</footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+// WebParts createStore
+  function createStore(key, defaults, { delay = 250, validate = () => true, onError } = {}) {
+    if (typeof key !== "string" || !key) throw new TypeError("A storage key is required");
+
+    function report(error) {
+      if (onError) onError(error);
+    }
+
+    function serialize(value) {
+      const json = JSON.stringify(value);
+      if (json === undefined || !validate(JSON.parse(json))) {
+        throw new TypeError("Invalid storage value");
+      }
+      return json;
+    }
+
+    const initial = serialize(defaults);
+    let current = initial;
+    let dirty = false;
+    let timer;
+    let destroyed = false;
+
+    try {
+      const saved = window.localStorage.getItem(key);
+      if (saved !== null) current = serialize(JSON.parse(saved));
+    } catch (error) {
+      report(error);
+    }
+
+    function get() {
+      return JSON.parse(current);
+    }
+
+    function flush() {
+      clearTimeout(timer);
+      if (!dirty) return true;
+      try {
+        window.localStorage.setItem(key, current);
+        dirty = false;
+        return true;
+      } catch (error) {
+        report(error);
+        return false;
+      }
+    }
+
+    function onVisibility() {
+      if (document.hidden) flush();
+    }
+
+    function set(value) {
+      if (destroyed) throw new Error("Store has been destroyed");
+      current = serialize(value);
+      dirty = true;
+      clearTimeout(timer);
+      if (delay !== null) timer = setTimeout(flush, delay);
+      return get();
+    }
+
+    if (delay !== null) {
+      window.addEventListener("pagehide", flush);
+      document.addEventListener("visibilitychange", onVisibility);
+    }
+    return {
+      get,
+      set,
+      update: change => set(change(get())),
+      reset: () => set(JSON.parse(initial)),
+      flush,
+      destroy() {
+        destroyed = true;
+        window.removeEventListener("pagehide", flush);
+        document.removeEventListener("visibilitychange", onVisibility);
+        return flush();
+      }
+    };
+  }
+let AC=null;
+function ensureAudio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; } }
+  if (AC && AC.state === 'suspended') AC.resume().catch(()=>{});
+}
+function beep(freq, dur = 0.09, type = 'sine', vol = 0.15) {
+  if (!state.sound || !AC) return;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, AC.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + dur);
+  o.connect(g).connect(AC.destination); o.start(); o.stop(AC.currentTime + dur);
+}
+function music(...notes){
+ if(!state.sound)return;
+ ensureAudio();
+ notes.forEach((f,i)=>setTimeout(()=>{beep(f,.88,'sine',.11);beep(f*2.01,.27,'sine',.028)},i*125));
+}
+const ids=Array.from({length:16},(_,i)=>i);
+const near=ids.map(i=>ids.filter(j=>Math.abs(i%4-j%4)+Math.abs((i>>2)-(j>>2))===1));
+const sum=(a,v)=>a.reduce((n,i)=>n+v[i],0);
+const touches=(a,i)=>!a.length||near[i].some(j=>a.includes(j));
+function newGame(level,sound){
+ const v=[3,4,1,3,2,3,4,2,1,4,2,1,3,1,4,2];
+ if(level>1){
+ // Fill four connected regions, preserving each region's sum.
+ const layouts=[
+ [[0,1,5],[2,3,7,6],[4,8,9,12],[10,11,13,14,15]],
+ [[0,4,8,9],[1,2,3,5,6],[7,11,10],[12,13,14,15]],
+ [[0,1,4,8,12],[2,3,7],[5,6,9,10],[11,15,14,13]]];
+ for(const group of layouts[level%3]){
+ group.forEach(i=>v[i]=1);
+ for(let k=group.length;k<10;k++){
+ const open=group.filter(i=>v[i]<4);
+ v[open[Math.floor(Math.random()*open.length)]]++;
+ }
+ }
+ if(Math.random()<.5)v.reverse();
+ }
+ return {level,sound,v,groups:[],pick:[]};
+}
+function valid(s){
+ if(!s||!Number.isSafeInteger(s.level)||s.level<1||typeof s.sound!=='boolean'||!Array.isArray(s.v)||s.v.length!==16||!s.v.every(n=>Number.isInteger(n)&&n>=1&&n<=4)||sum(ids,s.v)!==40||!Array.isArray(s.groups)||!Array.isArray(s.pick))return false;
+ const seen=new Set();
+ return [...s.groups,s.pick].every((a,k)=>Array.isArray(a)&&a.every((i,j)=>ids.includes(i)&&!seen.has(i)&&seen.add(i)&&touches(a.slice(0,j),i))&&(k===s.groups.length?sum(a,s.v)<=10:sum(a,s.v)===10));
+}
+const save=createStore('otter.tide.v1',newGame(1,true),{delay:null,validate:valid,onError:()=>{$('warning').textContent='保存を利用できません。このまま遊べます。'}});
+let state=save.get();
+// Enumerate connected sets containing the first remaining shell.
+function solvable(rest){
+ const seen=new Set();
+ function search(left,part,n){
+ if(!left.length)return true;
+ const key=left.join(',')+'|'+part.slice().sort().join(',');
+ if(seen.has(key))return false;
+ seen.add(key);
+ if(n===10)return search(left.filter(i=>!part.includes(i)),[],0);
+ return (part.length?left:[left[0]]).some(i=>!part.includes(i)&&touches(part,i)&&n+state.v[i]<=10&&search(left,[...part,i],n+state.v[i]));
+ }
+ return search(rest,[],0);
+}
+const colors=[['#ffe9a1','#ffc052','#ba7337'],['#ffc3ae','#ff918a','#bb5660'],['#c8fbdc','#70e2bd','#348f89'],['#e4d6ff','#b9a3fc','#8166b1']];
+function shell(n){
+ const [light,dark,line]=colors[n-1];
+ return `<svg viewBox="0 0 100 100" aria-hidden="true">
+ <path fill="${dark}" stroke="${line}" stroke-width="3" d="M36 74L31 86Q29 94 50 89Q71 94 69 86L64 74Z"/>
+ <path fill="${dark}" stroke="${line}" stroke-width="3" d="M39 84L9 53Q-1 38 14 32Q11 17 28 17Q34 4 44 10Q52 2 61 11Q75 7 79 21Q94 22 90 36Q103 46 89 57L61 84Q50 90 39 84Z"/>
+ <path fill="${light}" d="M39 79L10 47Q4 37 17 33Q13 19 30 20Q34 8 45 13Q52 5 60 14Q73 10 76 24Q91 24 87 37Q98 43 87 53L60 79Q50 85 39 79"/>
+ <path stroke="${dark}" stroke-width="4" stroke-linecap="round" d="M17 33L39 73M30 20L45 70M45 13L49 60M60 14L54 68M76 24L58 72M87 37L61 74"/>
+ <path d="M20 29Q20 24 26 24M35 18L38 16M12 42L14 45" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/></svg><b>${n}</b>`;
+}
+for(let i=0;i<45;i++){
+ const size=4+(i*17)%13;
+ $('spark').insertAdjacentHTML('beforeend',`<i style="left:${(i*43)%100}%;top:${i*i*7%99}%;width:${size}px;height:${size}px"></i>`);
+}
+const shells=colors.map((_,i)=>document.createRange().createContextualFragment(shell(i+1))); shells.unshift(null);
+const cells=ids.map(i=>{
+ const b=document.createElement('button');
+ $('board').append(b);
+ b.onclick=()=>{state.pick.push(i);music([523,587,659,784,880,1047,1175,1319,1568,1760][sum(state.pick,state.v)-1]);commit()};
+ return b;
+});
+function render(){
+ const {level,v,pick,groups,sound}=state;
+ const n=sum(pick,v),done=groups.length===4;
+ const left=ids.filter(i=>!groups.flat().includes(i));
+ let options=0;
+ cells.forEach((b,i)=>{
+ const gone=!left.includes(i),chosen=pick.includes(i);
+ const ready=!gone&&!chosen&&touches(pick,i)&&n+v[i]<=10;
+ if(ready)options++;
+ b.disabled=!ready;
+ b.className='cell '+(gone?'taken':chosen?'pick':ready?'ready':'');
+ b.replaceChildren(); if(!gone)b.append(shells[v[i]].cloneNode(true));
+ b.setAttribute('aria-label',Math.floor(i/4+1)+'行'+(i%4+1)+'列 '+(gone?'渡した貝':v[i]+'の貝'+(chosen?' 選択中':'')));
+ });
+ $('level').textContent='第 '+level+' の浜';
+ $('progress').textContent='わたした数　'+groups.length+' / 4';
+ $('total').textContent=n;
+ $('sound').setAttribute('aria-pressed',sound);
+ $('undo').disabled=!pick.length&&!groups.length;
+ $('give').disabled=!done&&n!==10;
+ $('give').textContent=done?'次の浜へ':'わたす';
+ $('msg').textContent=done?'ごちそうさま！ 全部の貝を渡せたよ':n===10?'ぴったり10！ ラッコにわたそう':!options?'つながる貝がないよ。「戻す」でやり直そう':!pick.length&&!solvable(left)?'残りを10ずつに分けられないよ。戻してみよう':pick.length?'あと '+(10-n)+'！ 白丸の貝を選ぼう':'上下左右につながる貝を選んで、合計10に！';
+}
+function commit(){
+ save.set(state);
+ if(save.flush())$('warning').textContent='';
+ render();
+}
+$('give').onclick=()=>{
+ if(state.groups.length===4)state=newGame(state.level+1,state.sound);
+ else {state.groups.push(state.pick);state.pick=[]}
+ music(...(state.groups.length===4?[523,659,784,1047,1319,1568]:[784,988,1175]));
+ commit();
+};
+$('undo').onclick=()=>{
+ if(state.pick.length)state.pick.pop();
+ else state.groups.pop();
+ music(440);commit();
+};
+$('sound').onclick=()=>{state.sound=!state.sound;music(784,1047);commit()};
+$('help').onclick=()=>$('rules').showModal();
+render();
+</script>
+</body></html>

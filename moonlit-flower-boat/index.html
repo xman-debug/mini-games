@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>月夜の花舟</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080d22;color:#fff4d5;font-family:"Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;display:grid;place-items:center}
+main{position:relative;width:min(100%,480px);height:100dvh;min-height:520px;max-height:940px;display:flex;flex-direction:column;background:#121736;box-shadow:0 0 90px #020516}
+header,.status,footer{padding:0 19px;display:flex;align-items:center;gap:10px}
+header{padding-top:env(safe-area-inset-top);min-height:calc(72px + env(safe-area-inset-top));border-bottom:1px solid #59537c}
+.moon{width:32px;color:#ffdb8e}h1{font: bold 23px serif;letter-spacing:3px;margin:0 auto 0 0}
+button{cursor:pointer;color:inherit;font:inherit;font-weight:bold;background:#222949;border:1px solid #50567d;border-radius:50%;min-width:44px;height:44px;touch-action:manipulation;font-size:20px}
+button:active{transform:translateY(2px)}svg{width:23px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+#pond{position:relative;flex:1;overflow:hidden}
+canvas{width:100%;height:100%;display:block;image-rendering:pixelated;touch-action:none;cursor:crosshair}
+footer{display:block;border-top:1px solid #494c77;padding-bottom:calc(18px + env(safe-area-inset-bottom));background:linear-gradient(#1b2246,#111734)}
+.status{padding:0;height:61px;justify-content:space-between;font-size:14px}
+strong{color:#ffd296;white-space:nowrap;letter-spacing:1px}
+.wide{width:100%;border-radius:15px;height:55px;font-size:17px;letter-spacing:2px;background:#354263;border:1px solid #627092;color:#c2cce0;box-shadow:0 4px #0a102b}
+.ready,#close{background:linear-gradient(#ffe7a0,#ffbd69);border-color:#ffe3a8;color:#442847;box-shadow:0 4px #a85a46}
+#warning{font-size:12px;text-align:center;color:#ffd19a}
+aside{position:absolute;inset:0;background:#070b24aa;display:grid;place-items:center;padding:24px}
+[hidden]{display:none}
+article{max-width:340px;padding:22px;background:#1d254c;border:1px solid #737aab;border-radius:22px;line-height:1.8}
+h2{text-align:center;color:#ffda94;margin:0;font: bold 22px serif}
+@media(max-width:370px){header,footer{padding-inline:10px}.status{font-size:12px}h1{font-size:19px}}
+@media(max-height:650px){.status{height:43px}header{min-height:54px}.wide{height:46px}}
+</style></head>
+<body><main>
+<header><svg class="moon" viewBox="0 0 32 32"><path fill="currentColor" stroke="none" d="M20 3A14 14 0 1 0 30 21A13 13 0 0 1 20 3M24 4l1.6 5 5 1.6-5 1.6-1.6 5-1.6-5-5-1.6 5-1.6Z"/></svg><h1>月夜の花舟</h1>
+<button type="button" id="sound" aria-label="音"><svg viewBox="0 0 24 24"><path d="M4 10h4l5-5v14l-5-5H4Z"/><path id="waves" d="M16 9q3 3 0 6M19 6q6 6 0 12"/><path id="mute" d="M16 10l5 5m0-5-5 5"/></svg></button><button type="button" id="help" aria-label="遊び方">?</button></header>
+<div id="pond"><canvas role="img" id="cv" width="207" height="310" aria-label="池をタップして猫の小舟を移動"></canvas></div>
+<footer><div class="status"><span id="hint" aria-live="polite"></span><strong id="count"></strong></div>
+<button type="button" class="wide" id="act" disabled>つぼみに近づこう</button><div id="warning"></div></footer>
+<aside hidden id="guide"><article><h2>花舟の遊び方</h2><p>金色の印がついたつぼみをタップすると、猫の舟がそばまで進みます。</p><p>ボタンが金色になったら「花を咲かせる」をタップ。どの花からでも、好きな順にどうぞ。</p><p>水面をタップして自由にお散歩もできます。花が満開になると次の池へ進めます。</p><button type="button" class="wide" id="close">池にもどる</button></article></aside>
+</main><script>
+'use strict';
+const CONFIG={storageKey:'hana-bune-v1'};
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { $("warning").textContent="保存できません。この画面でのみ遊べます" } },
+};
+let AC = null, soundOn = store.get(CONFIG.storageKey + ':sound', true);
+function ensureAudio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { return } }
+  if (AC && AC.state === 'suspended') AC.resume();
+}
+function beep(freq, dur = 0.09, type = 'sine', vol = 0.15) {
+  if (!soundOn || !AC) return;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, AC.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + dur);
+  o.connect(g).connect(AC.destination); o.start(); o.stop(AC.currentTime + dur);
+}
+document.addEventListener('visibilitychange', () => { lastT = performance.now(); });
+function loop(t) {
+  const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+  update(dt); draw();
+  requestAnimationFrame(loop);
+}
+  function trackPointers(element, { accept, start, move, end }) {
+    const pointers = new Map();
+
+    function finish(event, cancelled) {
+      const start = pointers.get(event.pointerId);
+      if (!start) return;
+      pointers.delete(event.pointerId);
+      end(event, start, cancelled);
+    }
+
+    function clear() {
+      for (const start of pointers.values()) {
+        pointers.delete(start.pointerId);
+        if (element.hasPointerCapture(start.pointerId)) {
+          element.releasePointerCapture(start.pointerId);
+        }
+        end(start, start, true);
+      }
+    }
+
+    function onDown(event) {
+      if (event.button !== 0 || pointers.has(event.pointerId)) return;
+      if (accept && !accept(event)) return;
+      pointers.set(event.pointerId, event);
+      try {
+        element.setPointerCapture(event.pointerId);
+      } catch (error) {
+        // Synthetic or already-ended pointers may not be capturable.
+        if (error.name !== "NotFoundError") throw error;
+      }
+      if (start) start(event);
+    }
+
+    const handlers = {
+      pointerdown: onDown,
+      pointermove(event) {
+        const start = pointers.get(event.pointerId);
+        if (start && move) move(event, start);
+      },
+      pointerup: event => finish(event, false),
+      pointercancel: event => finish(event, true),
+      lostpointercapture: event => finish(event, true)
+    };
+
+    function onVisibility() {
+      if (document.hidden) clear();
+    }
+
+    for (const [type, handler] of Object.entries(handlers)) {
+      element.addEventListener(type, handler);
+    }
+    window.addEventListener("blur", clear);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      for (const [type, handler] of Object.entries(handlers)) {
+        element.removeEventListener(type, handler);
+      }
+      window.removeEventListener("blur", clear);
+      document.removeEventListener("visibilitychange", onVisibility);
+      clear();
+    };
+  }
+
+  function onTap(element, callback, { distance = 12, duration = 350 } = {}) {
+    const moved = new Set();
+    return trackPointers(element, {
+      move(event, start) {
+        if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > distance) {
+          moved.add(event.pointerId);
+        }
+      },
+      end(event, start, cancelled) {
+        if (moved.delete(event.pointerId) || cancelled) return;
+        if (event.timeStamp - start.timeStamp > duration) return;
+        if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > distance) return;
+        callback(event);
+      }
+    });
+  }
+
+const bg=document.createElement('canvas');bg.width=207;bg.height=310;
+let c=bg.getContext('2d'),seed=42;
+function rnd(){seed=seed*16807%2147483647;return seed/2147483647}
+const R=Math.round,D=Math.hypot,S=Math.sin;
+function box(x,y,w,h,color){c.fillStyle=color;c.fillRect(R(x),R(y),w,h)}
+function oval(x,y,w,h,color){
+ for(let i=-h;i<=h;i++){let a=R(w*Math.sqrt(1-i*i/(h+.3)**2));box(x-a,y+i,2*a+1,1,color)}
+}
+function glow(x,y,r,col){
+ let g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,'transparent');box(x-r,y-r,r*2,r*2,g)
+}
+function spark(x,y,n,col){box(x-n,y,n*2+1,1,col);box(x,y-n-1,1,n*2+3,col)}
+function pad(x,y,w){
+ let h=Math.max(1,R(w*.43));oval(x,y+2,w,h,'#0c213e');oval(x,y,w,h,'#27797b');oval(x-1,y-1,w-1,h-1,'#49aaa0');box(x,y,w,1,'#143f5b');box(x-w/2,y-h,3,1,'#96d6ab')
+}
+function landscape(n){
+ c=bg.getContext('2d');seed=49+n;
+ let g=c.createLinearGradient(0,0,0,310);
+ ['#201948','#51468c',['#ff9a9e','#ffbc91','#eba3e1'][n%3],'#8677b2','#394b89','#175474','#103855','#101b3d'].forEach((v,i)=>g.addColorStop([0,.16,.30,.31,.39,.59,.78,1][i],v));box(0,0,207,310,g)
+ for(let i=0;i<92;i++)box(rnd()*207,rnd()*74,1,1,'#ffe5beaa')
+ for(let i=0;i<17;i++){
+ let x=rnd()*220,y=32+rnd()*47
+ for(let j=0;j<5;j++)oval(x+rnd()*24,y-rnd()*4,5+R(rnd()*14),1+R(rnd()*3),'#ffacc634')
+ box(x-8,y+3,34,1,'#ffccd463')}
+ glow(105,41,48,'#ffc68895');oval(105,41,17,17,'#fff1ba')
+ for(let i=0;i<12;i++)box(80+rnd()*40,46+rnd()*12,8,1,'#ffc7afaa')
+ for(let j=0;j<3;j++){
+ let col=['#81548b','#493f7b','#212958'][j]
+ for(let x=0;x<207;x++){
+ let y=R(76+j*7+S(x*.074+j)*5+S(x*.18)*2-Math.abs(104-x)*.14+rnd()*2)
+ box(x,y,1,96-y,col)
+ if(j===2&&rnd()<.35){
+ let h=R(3+rnd()*Math.abs(x-104)*.39)
+ for(let k=0;k<h;k++){let a=Math.floor(k*.14*(1+k%5*.13));box(x-a,y-h+k,a*2+1,1,col)}
+ }}}
+ for(let i=0;i<480;i++){
+ let y=96+rnd()*214;box(rnd()*207,y,2+R(rnd()*12),1,rnd()<.5?'#8adaa625':'#10184340')}
+ for(let i=0;i<100;i++){
+ let y=96+rnd()*93;box(102+(rnd()-.5)*(y-68)*.55,y,2+R(rnd()*10),1,y<130?'#ffbeae99':'#d5b4ff53')}
+ for(let i=0;i<96;i++){
+ let y=100+rnd()*218,x=rnd()*207
+ if(y>295||x<16||x>191)pad(x,y,3+R(rnd()*7))}
+ for(let side of [0,1]){
+ c.save();if(side){c.translate(207,0);c.scale(-1,1)}
+ for(let i=0;i<42;i++){
+ let x=rnd()*55,h=R(rnd()*35*(1-x/65)+4)
+ box(x,0,1,h,'#171937')
+ for(let k=0;k<h;k+=3)oval(x+rnd()*3,k,2,2,k>h-6?'#385071':'#192149')}
+ for(let i=0;i<42;i++){
+ let x=R(rnd()*66),h=R(rnd()*(70-x)*.9)
+ for(let k=0;k<h;k++)box(x+S(k*.04+i)*k*.21,310-k,2,1,i%3?'#09152e':'#176068')
+ if(i%6===0)box(x+S(h*.04+i)*h*.21,304-h,3,8,'#bf7969')}
+ c.restore()}
+ c=ctx
+}
+const cat=[
+'  ##       ##  ',
+' #ww#     #ww# ',
+' #wpw#####wpw# ',
+' #wwwwwwwwwww# ',
+'#wwwwwwwwwwwww#',
+'#wwwbwwwwwbwww#',
+'#wwwbwwwwwbwww#',
+'#wppwwvbvwwppw#',
+' #wwwwwwwwwww# ',
+'  #rrrrrrrrr#  ',
+' ##w#rrrrr#ww# ',
+'#wwwwwwwwwwwww#',
+'#wwwwwwwwwwwww#'];
+function sprite(rows,x,y,p){rows.forEach((row,j)=>[...row].forEach((k,i)=>{if(p[k])box(x+i,y+j,1,1,p[k])}))}
+function boat(x,y){
+ oval(x,y+4,21,4,'#0f2244');box(x-14,y+9,18,1,'#70c0c5')
+ oval(x,y-2,19,4,'#663645');oval(x,y-3,18,3,'#361f3c')
+ sprite(cat,x-7,y-17,{'#':'#251938',w:'#fff2d2',p:'#ff9a91',b:'#201839',v:'#bc6c61',r:'#f14f4b'})
+ box(x+10,y-17,1,15,'#5d3240');box(x+10,y-17,7,1,'#ffc274')
+ glow(x+15,y-11,14,'#ff8b3488');box(x+13,y-15,5,9,'#c56032');box(x+12,y-14,7,6,'#ffac39');box(x+13,y-14,5,5,'#fff598')
+ for(let k=0;k<8;k++)box(x-21+k,y-4+k,43-2*k,1,['#ffdb8d','#f09350','#ae4b3b','#d96c38','#a64137','#793343','#562439','#261933'][k])
+ box(x-10,y-5,5,2,'#fff6db');box(x+5,y-5,5,2,'#fff6db')
+}
+function lotus(x,y,open,i){
+ pad(x-7,y+3,8);pad(x+5,y+4,6);pad(x+10,y-1,4)
+ let col=['#ff93b9','#b7a1ff','#ffc073','#79e2ed','#ff9ddc'][(i+level)%5]
+ glow(x,y-4,open?28:16,open?col+'aa':'#ffb4aa66')
+ if(open){
+ for(let j=-2;j<=2;j++){let a=Math.abs(j);oval(x+j*4,y-7+a*2,4,7-a,col);oval(x+j*4,y-8+a*2,3,5-a,'#fff0e6')}
+ oval(x,y-2,5,2,'#ffb637');box(x-3,y-4,7,2,'#fff9ac')
+ }else{
+ oval(x,y-5,5,6,'#b84a83');oval(x,y-7,4,5,col);box(x-1,y-13,3,8,'#ffefed');box(x-3,y-10,2,4,'#ffcee1')
+ let h=y-24+R(S(time*3+i)*1.5);glow(x,h,12,'#ffad4480')
+ for(let j=-5;j<=5;j++){let a=5-Math.abs(j);box(x-a,h+j,2*a+1,1,'#ffda76');if(a>1)box(x-a+2,h+j,2*a-3,1,'#8f4d58')}
+ }}
+let lastT=performance.now(),time=0,age=0,fx=null,goal=null,near=-1;
+let reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const key=CONFIG.storageKey,saved=store.get(key,null);
+let level=Number.isSafeInteger(saved?.level)&&saved.level>=0?saved.level:0;
+let mask=(saved?.mask|0)&31,X=104,Y=207,buds;
+function setup(){
+ landscape(level);X=104;Y=207;goal=fx=null;
+ buds=[[48,141],[155,149],[46,225],[159,249],[93,278]].map(([x,y])=>[x+R(rnd()*16-8),y+R(rnd()*14-7)])
+ refresh()
+}
+function save(){store.set(key,{level,mask})}
+function refresh(){
+ near=buds.findIndex(([x,y],i)=>!(mask>>i&1)&&D(X-x,Y-y)<=31)
+ let done=mask===31,ready=near>=0,act=$('act')
+ act.disabled=!ready&&!done;act.classList.toggle('ready',!act.disabled)
+ act.textContent=done?'次の池へ　→':ready?'✧　花を咲かせる':'つぼみに近づこう'
+ $('hint').textContent=done?'満開です。月がきれいですね':ready?'つぼみが光っているよ':goal?'小舟で移動中…':'金色の印をタップして移動'
+ $('count').textContent='開花 '+buds.filter((_,i)=>mask>>i&1).length+' / 5'
+}
+function chime(notes){
+ if(!soundOn)return
+ ensureAudio();if(!AC){$('warning').textContent='音を再生できません';return}
+ notes.forEach((f,i)=>setTimeout(()=>{if(!document.hidden){beep(f,1.35,'sine',.085);beep(f*2.01,.54,'sine',.024)}},i*185))
+}
+function soundUI(){
+ $('waves').style.display=soundOn?'':'none';$('mute').style.display=soundOn?'none':''
+ $('sound').setAttribute('aria-pressed',soundOn)
+}
+$('sound').onclick=()=>{
+ soundOn=!soundOn;soundUI();store.set(key+':sound',soundOn)
+ if(soundOn)chime([660,880]);else if(AC)AC.suspend()
+}
+$('help').onclick=()=>{$('guide').hidden=false;$('close').focus()}
+$('close').onclick=()=>{$('guide').hidden=true;$('help').focus()}
+onTap(cv,e=>{
+ let r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*207/r.width,y=(e.clientY-r.top)*310/r.height
+ let i=buds.findIndex(([a,b])=>Math.abs(x-a)<=17&&y>=b-39&&y<=b+14)
+ if(i>=0){let [a,b]=buds[i];x=a+(a<104?23:-23);y=b+12}
+ goal=[Math.max(22,Math.min(185,x)),Math.max(113,Math.min(295,y))]
+ chime([523]);refresh()
+})
+$('act').onclick=()=>{
+ if(mask===31){level++;mask=0;setup();save();chime([523,659,784]);return}
+ if(near<0)return
+ goal=null;let i=near;mask|=1<<i;fx={p:buds[i],start:age};save();refresh()
+ let f=[523,587,659,784,880][i]
+ chime(mask===31?[523,659,784,988,1047,1319,1568]:[f,f*1.5,f*2])
+}
+function update(dt){
+ if(!$('guide').hidden)return
+ age+=dt;if(!reduced)time=age
+ if(!goal)return
+ let dx=goal[0]-X,dy=goal[1]-Y,d=D(dx,dy),v=dt*108
+ if(d<=v||reduced){[X,Y]=goal;goal=null;refresh()}
+ else{X+=dx*v/d;Y+=dy*v/d;refresh()}
+}
+function draw(){
+ ctx.drawImage(bg,0,0)
+ for(let i=0;i<42;i++){
+ let x=i*73%207,y=i*37%179+111
+ if(i<9){spark(x,14+i*19%55,S(time*2+i)>.45?1:0,'#fff2c3');continue}
+ if(i%3){box(x+S(time+i)*4,y,5,1,'#83daef65');continue}
+ y+=S(time+i)*5;glow(x,y,6,'#fcde5955');box(x,y,1,2,'#fff49b')}
+ for(let i=0;i<3;i++){
+ let x=101+S(time*.31+i)*39,y=168+i*32+S(time*.47+i)*10
+ oval(x,y,5,2,'#efb9a8');oval(x+2,y,2,2,'#fa7252');box(x-7,y-2,2,5,'#ffc495')}
+ buds.forEach(([x,y],i)=>{
+ if(i===near){glow(x,y,34,'#ffdc6655');for(let k=0;k<4;k++)spark(x+S(time+k*1.57)*17,y-6+Math.cos(time+k*1.57)*12,1,'#fff8a6')}
+ lotus(x,y,mask>>i&1,i)})
+ if(goal){oval(...goal,7,3,'#ffe8a6');oval(...goal,6,2,'#326884')}
+ boat(X,Y+R(S(time*2)))
+ if(fx&&age-fx.start<1.4){
+ let t=(age-fx.start)/1.4
+ for(let k=0;k<12;k++)spark(fx.p[0]+S(k*23)*t*27,fx.p[1]-t*(15+k*3),t<.6?1:0,'#fff0a3')}
+}
+soundUI();setup();save();requestAnimationFrame(loop)
+</script></body></html>

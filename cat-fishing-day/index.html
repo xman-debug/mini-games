@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ねこの釣り日和</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#244e52;color:#283f43;font:bold 16px "Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif}
+main{margin:auto;background:#fff7df;width:min(100%,480px);height:100dvh;min-height:640px;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header,.hud,nav{display:flex;align-items:center;padding:0 4%;gap:9px}
+header{height:8.6%;min-height:54px}
+h1{font-size:clamp(18px,5vw,24px);letter-spacing:.06em;margin:0 auto 0 0}
+button{font:inherit;color:inherit;border:2px solid;background:#fffdf1;min-height:44px;min-width:44px;border-radius:13px;touch-action:manipulation;cursor:pointer;box-shadow:0 3px #283f43;padding:0}
+button:active:enabled{transform:translateY(2px);box-shadow:none}
+header button{font-size:22px;border-radius:50%}
+#sound[aria-pressed=false]{text-decoration:line-through;color:#716761}
+.hud{height:10%;min-height:62px;justify-content:space-between;background:#ffebba;border-block:2px solid #604830}
+.hud div{display:flex;align-items:baseline;gap:4px;font-size:14px}
+strong{font:900 30px monospace;color:#ae482a}
+#slots{display:flex;gap:4px}
+i{font:900 18px/29px monospace;text-align:center;width:clamp(23px,7.1vw,34px);height:32px;background:#fff9e8;border:2px dashed #a78553;border-radius:8px}
+i.full{background:#ffbb63;border:2px solid #755335}
+section{position:relative;flex:1;background:#55bfbd}
+canvas{width:100%;height:100%;position:absolute;image-rendering:pixelated}
+.spot{position:absolute;top:57%;height:41%;width:30%;background:none;border:none;box-shadow:none;display:flex;align-items:center;justify-content:space-between;flex-direction:column}
+.spot b{position:relative;border:2px solid #273f48;background:#fff9df;border-radius:12px;font:900 22px/34px monospace;padding:0 12px;box-shadow:0 3px #273f48}
+.spot b:after{content:'';position:absolute;bottom:-7px;left:calc(50% - 5px);width:10px;height:10px;transform:rotate(45deg);background:inherit;border:solid #273f48;border-width:0 2px 2px 0}
+.spot[aria-pressed=true] b{background:#ffcd51}
+.spot span{color:#fffde7;font-size:14px;background:#175663;padding:4px 10px;border-radius:15px}
+footer{padding:0 4% 17px;border-top:3px solid #263e44}
+p{text-align:center;margin:14px 0;font-size:clamp(14px,4vw,17px)}
+nav{padding:0;gap:12px}
+nav button{height:clamp(48px,7.6vh,66px);width:26%;background:#fff1cc}
+#cast,#close{flex:1;background:#80dc94;font-size:19px}
+#cast:disabled,button:disabled{opacity:1;background:#dfdecd;color:#595f59;cursor:default}
+#cast.end{background:#ffbc59}
+dialog{background:#fff7df;color:inherit;border:3px solid;border-radius:20px;width:min(90%,370px);line-height:1.8}
+dialog::backdrop{background:#14354299}
+dialog h2{margin:0}
+dialog button{width:100%;margin:15px 0 5px}
+#warning{font-size:12px;color:#953916;text-align:center}
+@media(max-width:365px),(max-height:710px){.hud div{font-size:12px;gap:2px}strong{font-size:24px}.spot b{font-size:17px;line-height:26px}.spot span{font-size:12px}p{margin:9px 0}}
+</style>
+</head><body><main>
+<header><h1>ねこの釣り日和</h1><button type="button" id="sound" aria-label="♫ オルゴール">♫</button><button type="button" id="help" aria-label="？ 遊び方">？</button></header>
+<div class="hud"><div>目標<strong id="target"></strong>kg</div><div>合計<strong id="sum"></strong>kg</div><div role="group" id="slots" aria-label="釣った魚"></div></div>
+<section><canvas width="207" height="215" aria-hidden="true"></canvas></section>
+<footer><p role="status"></p><nav><button type="button" id="undo">↶ 戻す</button><button type="button" id="cast">魚を選ぶと釣れるよ</button></nav><div id="warning"></div></footer>
+</main>
+<dialog><h2>釣りの手びき</h2>
+<p>魚を４匹釣って、合計を目標の重さにぴったり合わせよう。</p>
+① 水面の魚をタップして移動。<br>② 緑のボタンで１匹釣る。<br>③ 同じ場所に「次」の魚が来るよ。<br><br>数字はすべて kg。移動は何度でも自由。迷ったら「戻す」で１匹前へ。<br>♫ で音の切り替え。進み具合は自動保存。
+<button type="button" id="close">湖に戻る</button></dialog>
+<script data-web-parts-embedded data-check-work-vendor>
+/* WebParts | Browser helpers with no external dependencies. */
+window.WebParts = (() => {
+  "use strict";
+
+  // Share the pointer lifecycle across tap, joystick, and swipe.
+  function trackPointers(element, { accept, start, move, end }) {
+    const pointers = new Map();
+
+    function finish(event, cancelled) {
+      const start = pointers.get(event.pointerId);
+      if (!start) return;
+      pointers.delete(event.pointerId);
+      end(event, start, cancelled);
+    }
+
+    function clear() {
+      for (const start of pointers.values()) {
+        pointers.delete(start.pointerId);
+        if (element.hasPointerCapture(start.pointerId)) {
+          element.releasePointerCapture(start.pointerId);
+        }
+        end(start, start, true);
+      }
+    }
+
+    function onDown(event) {
+      if (event.button !== 0 || pointers.has(event.pointerId)) return;
+      if (accept && !accept(event)) return;
+      pointers.set(event.pointerId, event);
+      try {
+        element.setPointerCapture(event.pointerId);
+      } catch (error) {
+        // Synthetic or already-ended pointers may not be capturable.
+        if (error.name !== "NotFoundError") throw error;
+      }
+      if (start) start(event);
+    }
+
+    const handlers = {
+      pointerdown: onDown,
+      pointermove(event) {
+        const start = pointers.get(event.pointerId);
+        if (start && move) move(event, start);
+      },
+      pointerup: event => finish(event, false),
+      pointercancel: event => finish(event, true),
+      lostpointercapture: event => finish(event, true)
+    };
+
+    function onVisibility() {
+      if (document.hidden) clear();
+    }
+
+    for (const [type, handler] of Object.entries(handlers)) {
+      element.addEventListener(type, handler);
+    }
+    window.addEventListener("blur", clear);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      for (const [type, handler] of Object.entries(handlers)) {
+        element.removeEventListener(type, handler);
+      }
+      window.removeEventListener("blur", clear);
+      document.removeEventListener("visibilitychange", onVisibility);
+      clear();
+    };
+  }
+
+  function onTap(element, callback, { distance = 12, duration = 350 } = {}) {
+    const moved = new Set();
+    return trackPointers(element, {
+      move(event, start) {
+        if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > distance) {
+          moved.add(event.pointerId);
+        }
+      },
+      end(event, start, cancelled) {
+        if (moved.delete(event.pointerId) || cancelled) return;
+        if (event.timeStamp - start.timeStamp > duration) return;
+        if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > distance) return;
+        callback(event);
+      }
+    });
+  }
+
+  function createJoystick(element, { radius = 40, deadZone = 0.15, onChange } = {}) {
+    if (!Number.isFinite(radius) || radius <= 0 || !(deadZone >= 0 && deadZone < 1)) {
+      throw new RangeError("Joystick requires radius > 0 and 0 <= deadZone < 1");
+    }
+
+    let state = { x: 0, y: 0, pointerId: null };
+    let centerX;
+    let centerY;
+
+    function update(event) {
+      const dx = event.clientX - centerX;
+      const dy = event.clientY - centerY;
+      const distance = Math.hypot(dx, dy);
+      const strength = Math.max(0, (Math.min(distance / radius, 1) - deadZone) / (1 - deadZone));
+      state = {
+        x: strength ? dx / distance * strength : 0,
+        y: strength ? dy / distance * strength : 0,
+        pointerId: event.pointerId
+      };
+      if (onChange) onChange({ ...state });
+    }
+
+    const destroy = trackPointers(element, {
+      accept: () => state.pointerId === null,
+      start(event) {
+        const rect = element.getBoundingClientRect();
+        centerX = rect.left + rect.width / 2;
+        centerY = rect.top + rect.height / 2;
+        update(event);
+      },
+      move: update,
+      end() {
+        state = { x: 0, y: 0, pointerId: null };
+        if (onChange) onChange({ ...state });
+      }
+    });
+
+    return {
+      get state() { return { ...state }; },
+      destroy
+    };
+  }
+
+  function createKeyboard({ codes, target = window, preventDefault = false } = {}) {
+    const allowed = codes && new Set(codes);
+    const pressed = new Set();
+
+    function onDown(event) {
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+      const element = event.target;
+      if (element && (element.isContentEditable ||
+          (element.closest && element.closest("input, textarea, select, button, a[href]")))) return;
+      if (allowed && !allowed.has(event.code)) return;
+      if (allowed && preventDefault) event.preventDefault();
+      pressed.add(event.code);
+    }
+
+    function onUp(event) {
+      pressed.delete(event.code);
+    }
+
+    function clear() {
+      pressed.clear();
+    }
+
+    function onVisibility() {
+      if (document.hidden) clear();
+    }
+
+    target.addEventListener("keydown", onDown);
+    window.addEventListener("keyup", onUp, true);
+    window.addEventListener("blur", clear);
+    document.addEventListener("visibilitychange", onVisibility);
+    return {
+      isDown: code => pressed.has(code),
+      destroy() {
+        target.removeEventListener("keydown", onDown);
+        window.removeEventListener("keyup", onUp, true);
+        window.removeEventListener("blur", clear);
+        document.removeEventListener("visibilitychange", onVisibility);
+        clear();
+      }
+    };
+  }
+
+  function createStore(key, defaults, { delay = 250, validate = () => true, onError } = {}) {
+    if (typeof key !== "string" || !key) throw new TypeError("A storage key is required");
+
+    function report(error) {
+      if (onError) onError(error);
+    }
+
+    function serialize(value) {
+      const json = JSON.stringify(value);
+      if (json === undefined || !validate(JSON.parse(json))) {
+        throw new TypeError("Invalid storage value");
+      }
+      return json;
+    }
+
+    const initial = serialize(defaults);
+    let current = initial;
+    let dirty = false;
+    let timer;
+    let destroyed = false;
+
+    try {
+      const saved = window.localStorage.getItem(key);
+      if (saved !== null) current = serialize(JSON.parse(saved));
+    } catch (error) {
+      report(error);
+    }
+
+    function get() {
+      return JSON.parse(current);
+    }
+
+    function flush() {
+      clearTimeout(timer);
+      if (!dirty) return true;
+      try {
+        window.localStorage.setItem(key, current);
+        dirty = false;
+        return true;
+      } catch (error) {
+        report(error);
+        return false;
+      }
+    }
+
+    function onVisibility() {
+      if (document.hidden) flush();
+    }
+
+    function set(value) {
+      if (destroyed) throw new Error("Store has been destroyed");
+      current = serialize(value);
+      dirty = true;
+      clearTimeout(timer);
+      if (delay !== null) timer = setTimeout(flush, delay);
+      return get();
+    }
+
+    if (delay !== null) {
+      window.addEventListener("pagehide", flush);
+      document.addEventListener("visibilitychange", onVisibility);
+    }
+    return {
+      get,
+      set,
+      update: change => set(change(get())),
+      reset: () => set(JSON.parse(initial)),
+      flush,
+      destroy() {
+        destroyed = true;
+        window.removeEventListener("pagehide", flush);
+        document.removeEventListener("visibilitychange", onVisibility);
+        return flush();
+      }
+    };
+  }
+
+  function createCanvas(canvas, { maxDpr = 3, maxDelta = 0.05 } = {}) {
+    if (!Number.isFinite(maxDpr) || maxDpr <= 0 || !Number.isFinite(maxDelta) || maxDelta < 0) {
+      throw new RangeError("Canvas requires maxDpr > 0 and maxDelta >= 0");
+    }
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas 2D context is unavailable");
+    let request = null;
+    let previous;
+    let draw;
+
+    function resize() {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+      const pixelWidth = Math.max(1, Math.round(width * dpr));
+      const pixelHeight = Math.max(1, Math.round(height * dpr));
+      if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+      if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+      ctx.setTransform(width ? pixelWidth / width : dpr, 0, 0, height ? pixelHeight / height : dpr, 0, 0);
+      return { width, height };
+    }
+
+    function frame(now) {
+      request = requestAnimationFrame(frame);
+      const dt = previous === undefined ? 0 : Math.min((now - previous) / 1000, maxDelta);
+      previous = now;
+      const size = resize();
+      if (size.width && size.height) {
+        try {
+          draw({ ctx, ...size, dt, now });
+        } catch (error) {
+          stop();
+          throw error;
+        }
+      }
+    }
+
+    function stop() {
+      if (request !== null) cancelAnimationFrame(request);
+      request = null;
+      previous = undefined;
+    }
+
+    resize();
+    return {
+      ctx,
+      resize,
+      start(callback) {
+        draw = callback;
+        if (request === null) request = requestAnimationFrame(frame);
+      },
+      stop
+    };
+  }
+
+  function onSwipe(element, callback, { distance = 45, duration = 600 } = {}) {
+    return trackPointers(element, {
+      end(event, start, cancelled) {
+        if (cancelled || event.timeStamp - start.timeStamp > duration) return;
+        const dx = event.clientX - start.clientX;
+        const dy = event.clientY - start.clientY;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < distance) return;
+        const direction = Math.abs(dx) >= Math.abs(dy)
+          ? (dx < 0 ? "left" : "right")
+          : (dy < 0 ? "up" : "down");
+        callback({ direction, dx, dy, event });
+      }
+    });
+  }
+
+  function createTabs(tablist, { initial, onChange } = {}) {
+    const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+    const panels = tabs.map(tab => tablist.ownerDocument.getElementById(tab.getAttribute("aria-controls")));
+    if (!tabs.length || panels.some((panel, index) => !panel || !tabs[index].id) ||
+        new Set(panels).size !== tabs.length) {
+      throw new Error("Each tab needs an id and a distinct panel referenced by aria-controls");
+    }
+
+    let active = -1;
+    function select(index, focus = false) {
+      if (!Number.isInteger(index) || index < 0 || index >= tabs.length) return false;
+      tabs.forEach((tab, i) => {
+        tab.tabIndex = i === index ? 0 : -1;
+        tab.setAttribute("aria-selected", String(i === index));
+        panels[i].hidden = i !== index;
+      });
+      const changed = active !== index;
+      active = index;
+      if (focus) tabs[index].focus();
+      if (changed && onChange) onChange(index);
+      return true;
+    }
+
+    function onClick(event) {
+      select(tabs.indexOf(event.target.closest('[role="tab"]')));
+    }
+
+    function onKey(event) {
+      const index = tabs.indexOf(event.target);
+      if (index === -1) return;
+      const vertical = tablist.getAttribute("aria-orientation") === "vertical";
+      let next;
+      switch (event.key) {
+        case vertical ? "ArrowDown" : "ArrowRight": next = (index + 1) % tabs.length; break;
+        case vertical ? "ArrowUp" : "ArrowLeft": next = (index + tabs.length - 1) % tabs.length; break;
+        case "Home": next = 0; break;
+        case "End": next = tabs.length - 1; break;
+        default: return;
+      }
+      event.preventDefault();
+      select(next, true);
+    }
+
+    tablist.setAttribute("role", "tablist");
+    panels.forEach((panel, index) => {
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tabs[index].id);
+    });
+    const marked = tabs.findIndex(tab => tab.getAttribute("aria-selected") === "true");
+    if (!select(initial === undefined ? marked : initial)) select(0);
+    tablist.addEventListener("click", onClick);
+    tablist.addEventListener("keydown", onKey);
+    return {
+      select,
+      get active() { return active; },
+      destroy() {
+        tablist.removeEventListener("click", onClick);
+        tablist.removeEventListener("keydown", onKey);
+      }
+    };
+  }
+
+  function createModal(dialog, { opener } = {}) {
+    if (typeof dialog.showModal !== "function") {
+      throw new Error("Native dialog requires iOS Safari 15.4 or later");
+    }
+    function open() {
+      if (!dialog.open) dialog.showModal();
+    }
+    function close(value) {
+      if (dialog.open) dialog.close(value);
+    }
+    function onClick(event) {
+      if (event.target.closest("[data-modal-close]")) close();
+    }
+    dialog.addEventListener("click", onClick);
+    if (opener) opener.addEventListener("click", open);
+    return {
+      open,
+      close,
+      destroy() {
+        dialog.removeEventListener("click", onClick);
+        if (opener) opener.removeEventListener("click", open);
+        close();
+      }
+    };
+  }
+
+  return { onTap, createJoystick, createKeyboard, createStore, createCanvas, onSwipe, createTabs, createModal };
+})();
+
+</script>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), c=$('canvas').getContext('2d');
+let AC=null,soundOn=false;
+function ensureAudio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {return} }
+  if (AC && AC.state === 'suspended') AC.resume().catch(()=>{ $("#sound").title="音声を開始できませんでした" });
+}
+function beep(freq, dur = 0.09, type = 'sine', vol = 0.15) {
+  if (!soundOn || !AC) return;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, AC.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + dur);
+  o.connect(g).connect(AC.destination); o.start(); o.stop(AC.currentTime + dur);
+}
+const ink='#293944', xs=[36,103,170];
+function box(x,y,w,h,color){c.fillStyle=color;c.fillRect(Math.round(x),Math.round(y),w,h)}
+function sprite(rows,x,y,map,k=2){
+ rows.split('/').forEach((row,j)=>[...row].forEach((ch,i)=>{if(map[ch])box(x+i*k,y+j*k,k,k,map[ch])}))
+}
+function oval(x,y,w,h,col){
+ for(let j=-h;j<=h;j++){let r=Math.round(w*Math.sqrt(1-j*j/(h*h)));box(x-r,y+j,2*r+1,1,col)}
+}
+function paint(){
+ let seed=7;
+ function rnd(n){seed=seed*16807%2147483647;return Math.floor(seed*n/2147483647)}
+ box(0,0,207,215,'#8cdcec')
+ oval(149,25,16,16,'#fff5b0')
+ for(let [x,y] of [[28,18],[77,33],[185,24],[5,37]]){
+  for(let [dx,r] of [[-13,6],[-5,11],[6,8],[13,5]])oval(x+dx,y,r,r-2,'#fffce4')
+  box(x-23,y+2,46,3,'#fffce4')
+ }
+ for(let j=0;j<3;j++)for(let x=0;x<207;x+=2){
+ let y=44+j*10+Math.round(9*Math.sin(x/21+j*2)+6*Math.cos(x/13+j))
+ box(x,y,2,90-y,['#79bbbb','#589f99','#397e79'][j])
+ }
+ for(let x=0;x<207;x+=3){
+ let h=6+rnd(12)+Math.floor(Math.abs(x-103)/5)
+ for(let j=0;j<h;j++){let w=Math.floor(j/6);box(x-w,82-h+j,w*2+1,1,x%2?'#246361':'#388474')}
+ }
+ box(0,81,207,134,'#82e0ce')
+ for(let [y,col] of [[90,'#59cfc3'],[107,'#36b7b7'],[126,'#27a6af'],[151,'#208e9f'],[186,'#18798e']])box(0,y,207,215-y,col)
+ for(let j=0;j<150;j++)box(rnd(207),82+rnd(133),2+rnd(11),1,j%3?'#ffffff42':'#10476735')
+ for(let j=0;j<19;j++)box(133+rnd(23),82+rnd(20),3+rnd(14),1,'#fff8b9')
+ for(let x of [0,207]){
+ for(let j=0;j<30;j++)oval(x+(x?-1:1)*rnd(26),75+rnd(13),6,5,['#236150','#559b50','#97c74f'][j%3])
+ }
+ for(let x of [14,67,134,187]){
+ box(x,111,7,14,ink);box(x+2,111,3,12,'#945031')
+ }
+ box(6,102,195,15,ink);box(8,112,191,3,'#a65e3b')
+ for(let x=8;x<199;x+=12){box(x,103,11,8,'#e99852');box(x,103,11,2,'#ffd686');box(x+2,107,5,1,'#cb703b')}
+ const x=xs[pos<0?1:pos];
+ oval(x,108,20,2,'#82432f')
+ sprite('..##.......##../..#o#.....#o#../..#po#####op#../..#ooooowooo#../.#ooowwwwoooo#./.#ww#wwww#www#./.#wpww##wwwpw#./.#wwwwwwwwwww#./..#wwwwwwwww#../...#rrrrrrr#.../..#ooowwwwoo#../..#oowwwwwwwo#./.#oowwwwwwwwo#./.#oowwwwwwwwo#./..#ww##ww##w#../...#########...',x-15,76,{'#':ink,o:'#f99c37',p:'#fc8a7a',w:'#fffae2',r:'#e45938'})
+ sprite('..##..../.#oo#.../.#ww#.../..#oo###/...#oooo#/....####',x-25,94,{'#':ink,o:'#f99c37',w:'#fffae2'})
+ for(let j=0;j<25;j++)box(x+7+j,101-j,2,3,ink)
+ box(x+32,78,1,55,'#fff4d3');box(x+30,130,5,6,ink);box(x+31,131,3,3,'#ff6546')
+ xs.forEach((a,i)=>{
+ let y=173;
+ oval(a,y+12,20,2,'#176b80')
+ sprite('.....###......../...##aaa###...##/..#aaaaaaaa###a#/.#wwaaaaaabbaa#/#ww#waaaabbaaa#/#wwwwwwaaabbaaa#/.#wwwwwwww###aa#/..########...###/......##........',a-16,y-9,{'#':ink,w:'#fff4cf',a:['#ff8254','#ffd148','#baafff'][i],b:['#dd4733','#f09020','#8263be'][i]})
+ for(let j=0;j<3;j++)oval(a-21+j*2,y-4-j*5,1,1,'#b1fff4')
+ })
+}
+const ponds=[
+ [12,[2,4,3,6],[3,1,6,4],[5,2,1,3]],
+ [17,[4,2,6,1],[1,5,2,4],[6,3,4,1]],
+ [13,[5,1,4,2],[2,6,3,1],[4,2,1,5]],
+ [18,[3,6,1,5],[5,2,4,3],[2,5,6,1]],
+ [14,[1,4,6,2],[6,1,3,2],[2,5,3,4]]
+];
+const save=window.WebParts.createStore('neko.lake.v1',{level:0,moves:[],music:false},{
+ delay:null,validate:s=>s&&Number.isSafeInteger(s.level)&&s.level>=0&&Array.isArray(s.moves)&&s.moves.length<=4&&s.moves.every(i=>[0,1,2].includes(i))&&typeof s.music==='boolean',
+ onError:()=>$('#warning').textContent='保存を利用できません'
+});
+let state=save.get(),pos=-1,won=false;
+soundOn=state.music;
+function tune(...notes){
+ if(!soundOn)return;
+ ensureAudio();
+ notes.forEach((f,i)=>setTimeout(()=>{beep(f,1,'sine',.085);beep(f*2,0.32,'sine',.02)},i*150))
+}
+const spots=xs.map((x,i)=>{
+ const b=document.createElement('button');b.type='button';
+ b.className='spot';b.style.left=(x/207*100-15)+'%';
+ $('section').append(b);
+ b.onclick=()=>{pos=i;tune([523,659,784][i]);render()};
+ return b
+});
+function render(){
+ const [goal,...fish]=ponds[state.level%ponds.length],m=state.moves,n=m.length,done=n===4;
+ let count=[0,0,0],sum=0;
+ $('#slots').innerHTML='';
+ for(let k=0;k<4;k++){
+ let i=m[k],v=k<n?fish[i][count[i]++]:0;
+ sum+=v;$('#slots').innerHTML+='<i class="'+(v?'full':'')+'">'+(v||'')+'</i>'
+ }
+ $('#target').textContent=goal;$('#sum').textContent=sum;
+ won=done&&sum===goal;
+ spots.forEach((b,i)=>{
+ let [v,next]=fish[i].slice(count[i]);
+ b.disabled=done;b.style.visibility=done?'hidden':'visible';
+ b.setAttribute('aria-pressed',pos===i);
+ const weight=document.createElement('b'),hint=document.createElement('span');weight.textContent=v+'kg';hint.textContent=n<3?'次 '+next+'kg':'最後の１匹';b.replaceChildren(weight,hint)
+ });
+ $('#undo').disabled=!n;
+ const cast=$('#cast'),d=goal-sum;
+ cast.disabled=!done&&pos<0;
+ cast.className=done?'end':'';
+ cast.textContent=done?(won?'次の湖へ':'もう一度'):pos<0?'魚を選ぶと釣れるよ':fish[pos][count[pos]]+'kg を釣る';
+ $('p').textContent=done?(won?'ぴったり！ 湖 '+(state.level+1)+' クリア！':Math.abs(d)+'kg '+(d>0?'足りないよ':'多かったよ')+'。戻してみよう'):pos<0?(n?(d>0?'あと'+(4-n)+'匹で '+d+'kg':'重すぎるよ。１匹戻そう'):'４匹で '+goal+'kg ぴったり！ 魚をタップ'):['左','中央','右'][pos]+'に到着　釣ると合計 '+(sum+fish[pos][count[pos]])+'kg';
+ $('#sound').setAttribute('aria-pressed',soundOn);
+ paint()
+}
+function commit(){
+ save.set(state);$('#warning').textContent=save.flush()?'':'保存できません。画面を閉じると進み具合が消えます';
+ render()
+}
+$('#cast').onclick=()=>{
+ if(state.moves.length===4){if(won)state.level++;state.moves=[]}
+ else if(pos>=0)state.moves.push(pos);
+ pos=-1;commit();
+ if(won)tune(523,659,784,1047,1319);else tune(659,988)
+};
+$('#undo').onclick=()=>{pos=state.moves.pop();commit();tune(659,523)};
+$('#sound').onclick=()=>{state.music=soundOn=!soundOn;commit();tune(523,659,784,1047)};
+$('#help').onclick=()=>$('dialog').showModal();
+$('#close').onclick=()=>$('dialog').close();
+render();
+</script>
+</body></html>

@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ほたる跳び</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#08152b;color:#fff6d6;font: bold 15px "Hiragino Maru Gothic ProN","Noto Sans CJK JP",sans-serif;text-align:center}
+main{max-width:490px;margin:auto;background:#102743;min-height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header,footer,.stats,.line{display:flex;align-items:center;justify-content:space-between}
+header{padding:9px 5%;background:#101c39}
+h1{font-size:22px;letter-spacing:2px;margin:0 auto 0 10px}
+button{font:inherit;color:inherit;border:0;background:none;min-width:44px;min-height:44px;cursor:pointer;touch-action:manipulation;border-radius:14px}
+button:active:enabled{transform:translateY(3px)}
+button:focus-visible{outline:3px solid white}
+header button{background:#213556;margin-left:7px;font-size:19px}
+header svg{width:25px;vertical-align:middle}
+#sound[aria-pressed=false]{color:#aebad1;text-decoration:line-through}
+.scene{position:relative;background:#15214a}
+canvas{width:100%;display:block;image-rendering:pixelated}
+.stats{position:absolute;inset:3% 5% auto;font-size:14px;color:#d8eaff}
+.stats span{background:#0b1a38cc;padding:6px 12px;border-radius:20px}
+.stats b{color:#ffe791;font-size:18px}
+.pad{position:absolute;width:29%;height:26%;top:50%;padding:0;display:flex;align-items:center;justify-content:flex-end;flex-direction:column}
+#left{left:3%}#right{right:3%}#middle{left:35.5%;top:69%}
+.pad span{display:grid;place-items:center;width:70%;min-height:44px;color:#163c40;font:bold 24px system-ui;background:#bff8a9;border-radius:15px;box-shadow:0 4px #539c76,0 7px #09243f;border:2px solid #ebffd4}
+.pad:enabled span:before{content:"";position:absolute;bottom:42px;border:8px solid transparent;border-bottom-color:#ebffd4}
+.pad:disabled{cursor:default}
+.pad:disabled span{font-size:13px;background:#132d49;color:#adc9da;box-shadow:none;border:1px solid #42607a}
+.pad.exact span,#next{background:#ffe382;color:#463711;border-color:#fff3bf;box-shadow:0 4px #c78c45}
+.panel{padding:14px 6% 5px}
+.line{font-size:16px}
+strong{font:bold 30px system-ui;color:#ffe589}
+small{font-size:15px;color:#c4d4ed}
+#meter{display:flex;gap:3px;margin:10px 0 14px}
+i{height:13px;background:#071934;border-radius:3px;flex:1}
+.lit{background:#ffe477;box-shadow:0 0 8px #ffcf5566}
+#hint{color:#e0eef9;min-height:26px;font-size:14px}
+footer{gap:12px;margin:14px 0}
+footer button,#close{flex:1;background:#243f60;box-shadow:0 3px #071a33;min-height:50px}
+footer button:disabled{color:#95adc3;background:#19324e;cursor:default}
+#save{font-size:12px;color:#a5c3d8}
+dialog{background:#153352;color:inherit;border:2px solid #70969e;border-radius:20px;width:min(90%,350px);padding:22px}
+dialog::backdrop{background:#051129cf}
+p{text-align:left;line-height:1.8}
+#close{width:100%}
+@media(max-height:745px){.scene{max-width:380px;margin:auto}.panel{padding-top:6px}footer{margin:8px 0}}
+@media(max-width:360px){.line,#hint{font-size:13px}.pad span{font-size:20px}}
+</style></head>
+<body>
+<main>
+<header>
+<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff5bd" d="M10 1h4v6h3v3h6v4h-6v3h-3v6h-4v-6H7v-3H1v-4h6V7h3z"/><path fill="#ffbd59" d="M10 9h4v6h-4z"/></svg>
+<h1>ほたる跳び</h1>
+<button type="button" id="sound" aria-label="♫ 音の切り替え">♫</button>
+<button type="button" id="help" aria-label="？ 遊び方">？</button>
+</header>
+<div class="scene">
+<canvas width="207" height="225" aria-hidden="true"></canvas>
+<div class="stats"><span id="level"></span><span>あと <b id="moves"></b> 回</span></div>
+<button type="button" class="pad" id="left"><span>+2</span></button>
+<button type="button" class="pad" id="middle"><span>いまここ</span></button>
+<button type="button" class="pad" id="right"><span>+4</span></button>
+</div>
+<div class="panel" aria-live="polite">
+<div class="line"><div>集めた光　<strong id="total"></strong> <small id="goal"></small></div><div id="gap"></div></div>
+<div id="meter" aria-hidden="true"></div>
+<div id="hint"></div>
+<footer>
+<button type="button" id="undo">↶　1手戻す</button>
+<button type="button" id="reset">↻　やり直す</button>
+<button type="button" id="next" hidden>次の夜へ　›</button>
+</footer>
+<div id="save"></div>
+</div>
+<dialog aria-labelledby="rules">
+<h2 id="rules">ほたるの集め方</h2>
+<p>緑の数字をタップして、別の葉にジャンプ。その葉の光を全部もらえます。</p>
+<p>着地した葉は 0 に、ほかの葉は 1 ずつ増えます（最大 6）。離れた葉にも光が戻ります。</p>
+<p>最後のジャンプで目標ぴったりに！　最後の一手で届く葉は金色になります。時間制限はありません。</p>
+<button type="button" id="close">池にもどる</button></dialog>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let saved=true, AC=null;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { saved=false; return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { saved=false; } },
+};
+function ensureAudio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; } }
+  if (AC && AC.state === 'suspended') AC.resume().catch(()=>{});
+}
+const key='hotaru-hop-v1';
+const data=store.get(key,{night:1,path:[],sound:true});
+const pads=[...document.querySelectorAll('.pad')];
+function music(notes){
+ if(!data.sound)return;
+ ensureAudio();
+ if(!AC)return;
+ notes.forEach((f,i)=>{
+  const t=AC.currentTime+i*.14;
+  for(const n of [1,2.01,3.98]){
+   const o=AC.createOscillator(),g=AC.createGain();
+   o.frequency.value=f*n;
+   g.gain.setValueAtTime(.075/(n*n),t);
+   g.gain.exponentialRampToValueAtTime(.0001,t+1.35/n);
+   o.connect(g).connect(AC.destination);o.start(t);o.stop(t+1.4/n);
+  }
+ });
+}
+function jump(s,j){
+ return {pos:j,total:s.total+s.lights[j],lights:s.lights.map((v,k)=>j===k?0:Math.min(6,v+1))};
+}
+function stage(n){
+ let seed=n*127;
+ function pick(m){seed=(seed*16807)%2147483647;return seed%m}
+ const count=Math.min(7,4+Math.floor((n-1)/3));
+ const start={pos:1,total:0,lights:n===1?[2,0,4]:[1+pick(6),0,1+pick(6)]};
+ const scores=new Set();
+ function visit(s,r){
+  if(!r){scores.add(s.total);return}
+  for(let k=0;k<3;k++)if(k!==s.pos)visit(jump(s,k),r-1);
+ }
+ visit(start,count);
+ const goals=[...scores].sort((a,b)=>a-b);
+ return {start,count,target:n===1?11:goals[1+pick(goals.length-2)]};
+}
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+const points=[[36,137],[103,180],[171,137]];
+function paint(s){
+ let seed=53;
+ function rand(m){seed=seed*16807%2147483647;return seed%m}
+ function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
+ function oval(x,y,w,h,c){
+  for(let i=-h;i<=h;i++){
+   const d=Math.round(w*Math.sqrt(1-(i/(h+.3))**2));
+   rect(x-d,y+i,d*2+1,1,c);
+  }
+ }
+ const sky=ctx.createLinearGradient(0,0,0,96);
+ sky.addColorStop(0,'#101d40');sky.addColorStop(.63,'#525fa4');sky.addColorStop(1,'#f9a19f');
+ rect(0,0,207,99,sky);
+ for(let i=0;i<76;i++){
+  const x=rand(207),y=rand(76);
+  rect(x,y,1,1,'#e1f1ff');
+  if(i%10===0){rect(x-1,y,3,1,'#fffac9');rect(x,y-2,1,5,'#fffac9')}
+ }
+ for(let r=36;r>14;r-=6)oval(103,46,r,r,'#ffe6b512');
+ oval(103,46,15,15,'#ffd79a');oval(103,45,14,14,'#fff5bd');
+ for(let i=0;i<22;i++){
+  let x=rand(207),y=54+rand(24);
+  rect(x,y,rand(32)+6,2,'#ffc3cb55');rect(x+6,y-2,9,2,'#ffc3cb55')
+ }
+ for(let k=0;k<3;k++){
+  const ink=['#555288','#303e73','#172f54'][k];
+  for(let x=0;x<207;x+=2){
+   let y=Math.floor(78+k*9-Math.abs(103-x)*.19+5*Math.sin(x*.08+k*3)+rand(3));
+   rect(x,y,2,100-y,ink);
+   if(k&&rand(3)===1){
+    let h=rand(16)+4;
+    for(let j=0;j<h;j+=2)rect(x-(j>>2),y-h+j,1+(j>>2)*2,2,ink)
+   }
+  }
+ }
+ const lake=ctx.createLinearGradient(0,98,0,225);
+ lake.addColorStop(0,'#8378ac');lake.addColorStop(.2,'#35659a');lake.addColorStop(.6,'#184976');lake.addColorStop(1,'#102743');
+ rect(0,98,207,127,lake);
+ for(let i=0;i<230;i++){
+  const x=rand(207),y=98+rand(119);
+  rect(x,y,rand(15)+2,1,i%2?'#7ee0ef33':'#10245844');
+  if(i<56)rect(87+rand(26),98+rand(58),rand(12)+2,1,i%3?'#ffdf995f':'#ffdfa5bf')
+ }
+ function sprite(rows,x,y,colors){
+  rows.forEach((row,j)=>[...row].forEach((a,i)=>{if(colors[a])rect(x+i*2,y+j*2,2,2,colors[a])}))
+ }
+ for(let side=0;side<2;side++){
+  for(let i=0;i<26;i++){
+   let x=side?206-rand(34):rand(34),y=190+rand(34);
+   const h=rand(36)+6,c=['#09213d','#124455','#216161'][rand(3)];
+   for(let j=0;j<h;j++)rect(x+(side?-1:1)*Math.floor(j*j/160),y-j,2,1,c);
+   if(i%4===1)rect(x+(side?-1:1)*Math.floor(h*h/160),y-h-7,3,9,'#d88762');
+  }
+ }
+ for(const [x,y] of [[13,113],[194,116],[51,201],[157,190],[20,213],[181,209],[72,114]]){
+  oval(x,y+2,13,4,'#0c2948');oval(x,y,12,3,'#248070');
+  sprite(['...a...','.aaba.a','aabbbaa','.cbbbc.','..ccc..'],x-7,y-9,{a:'#ffb3bf',b:'#fff2c2',c:'#d8618d'})
+ }
+ points.forEach(([x,y],k)=>{
+  oval(x,y+5,29,10,'#0a2646');oval(x,y+2,27,10,'#11514e');
+  oval(x,y,27,10,'#7dd585');oval(x,y+1,26,9,'#3caa74');
+  rect(x-17,y-4,9,2,'#99e78e');rect(x-21,y-2,4,1,'#b6f697');
+  for(let i=0;i<6;i++)rect(x+6+i*3,y+2+i,7,2,'#113e51');
+  if(k===s.pos){
+   sprite(['..ooo.....ooo..','.ogggo...ogggo.','.ogwggoooggwgo.','.ogbgggggggbgo.','.ogbgggggggbgo.','ogggggggggggggo','ogppgggbgggppgo','.oggyyyyyyyggo.','oogyyyyyyyyygoo','oggggyyyyyggggo','.oooggyyyggooo.','...oooo.oooo...'],x-15,y-23,{o:'#103640',g:'#91e85b',b:'#14283c',y:'#fff3b3',p:'#ff9981',w:'#fff'});
+  }
+  for(let i=0;i<s.lights[k];i++){
+   const a=x+[-9,9,0,-19,19,0][i],b=y+[-21,-24,-33,-31,-34,-18][i]-(k===s.pos?14:0);
+   for(let r=8;r>1;r-=2)oval(a,b,r,r,'#ffed591f');
+   oval(a,b,2,2,'#ffd653');rect(a-1,b-1,3,3,'#ffffcb')
+  }
+ });
+}
+function render(){
+ const {start,target,count}=stage(data.night);
+ const s=data.path.reduce(jump,start),remaining=count-data.path.length,diff=target-s.total;
+ const win=!remaining&&!diff,done=!remaining||diff<=0;
+ paint(s);
+ $('level').textContent='第 '+data.night+' 夜';
+ $('moves').textContent=remaining;
+ $('total').textContent=s.total;
+ $('goal').textContent='/ '+target;
+ $('gap').textContent=win?'ぴったり！':diff<0?(-diff)+' 個オーバー':diff?'あと '+diff+' 個':'まだ跳ぶよ';
+ $('meter').replaceChildren();
+ for(let i=0;i<target;i++){
+  const mark=document.createElement('i');
+  if(i<s.total)mark.className='lit';
+  $('meter').append(mark);
+ }
+ pads.forEach((p,k)=>{
+  const here=s.pos===k,v=s.lights[k];
+  p.disabled=done||here;
+  p.classList.toggle('exact',!p.disabled&&remaining===1&&v===diff);
+  p.firstElementChild.textContent=here?'いまここ':'+'+v;
+  p.setAttribute('aria-label',p.firstElementChild.textContent+" "+['左','中央','右'][k]+(here?'にいます':'へ跳ぶ、光'+v+'個'));
+ });
+ $('hint').textContent=win?'夜の池がほたるでいっぱい！':done?(remaining?'残りのジャンプで超えてしまうよ':'惜しい！')+'　1手戻してみよう':!data.path.length?'緑の数字をタップ。目標ぴったりに！':'着地した葉は 0、ほかの葉は +1（最大 6）';
+ $('undo').disabled=$('reset').disabled=!data.path.length;
+ $('reset').hidden=win;$('next').hidden=!win;
+ $('sound').setAttribute('aria-pressed',String(data.sound));
+ if(saved)store.set(key,data);
+ $('save').textContent=saved?'自動保存済み':'保存できません。この画面で続けられます';
+ return win;
+}
+pads.forEach((p,i)=>p.onclick=()=>{
+ data.path.push(i);
+ music(render()?[523,659,784,1047,1319]:[[523,784],[587,880],[659,988]][i]);
+});
+$('undo').onclick=()=>{data.path.pop();render();music([494])};
+$('reset').onclick=()=>{data.path=[];render();music([659,523])};
+$('next').onclick=()=>{data.path=[];data.night++;render();music([784,1047])};
+$('sound').onclick=()=>{data.sound=!data.sound;if(!data.sound&&AC){AC.close();AC=null}render();music([784,988])};
+$('help').onclick=()=>$('rules').parentElement.showModal();
+$('close').onclick=()=>$('rules').parentElement.close();
+render();
+</script>
+</body></html>

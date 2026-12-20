@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>星しずくの池</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#10152e;color:#fff6df;font:15px -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{height:100vh;max-width:540px;margin:auto;position:relative;overflow:hidden;isolation:isolate;background:#17204a}
+@supports(height:100dvh){main{height:100dvh}}
+canvas{position:absolute;width:100%;height:100%;z-index:-1}
+header,footer{position:absolute;left:6%;right:6%;display:flex;align-items:center;justify-content:space-between}
+header{top:calc(16px + env(safe-area-inset-top))}
+h1{font: bold 25px "Hiragino Mincho ProN",serif;letter-spacing:3px;margin:0 0 5px;text-shadow:0 2px 8px #151537}
+small{color:#ffe4a1;letter-spacing:2px;font-size:13px}
+button{color:inherit;font:inherit;font-weight:600;cursor:pointer;touch-action:manipulation;min-width:46px;min-height:46px;border:1px solid #c8dbff61;background:#18234caa;border-radius:32px}
+button:active{transform:scale(.96)}
+button:disabled{cursor:default}
+svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8;vertical-align:middle}
+#sound[aria-pressed=true] .off,#sound[aria-pressed=false] .on{display:none}
+footer{bottom:calc(20px + env(safe-area-inset-bottom));flex-wrap:wrap;gap:12px;text-align:center}
+#hint{width:100%;font-size:15px;letter-spacing:.6px;text-shadow:0 1px 5px #000}
+#go{flex:1;height:56px;background:#ffda8e;color:#342041;border:none;box-shadow:0 4px #bc784e,0 0 24px #ffc56922;font-size:18px;letter-spacing:2px}
+#go:disabled{background:#374769;color:#c5d3ea;box-shadow:none}
+#go.ready{background:#96f3dc;box-shadow:0 4px #419e9b}
+#again{height:56px;width:58px}
+.flower{position:absolute;border:0;background:none;width:23%;height:12%;translate:-50% -50%;border-radius:50%}
+#progress{width:100%;height:16px;display:flex;gap:14px;justify-content:center;align-items:center}
+i{width:10px;height:10px;border:1px solid #ffdd9c;transform:rotate(45deg);border-radius:2px}
+i.lit{background:#ffe398;box-shadow:0 0 10px #ffcb77}
+@media(max-height:690px){footer{bottom:calc(10px + env(safe-area-inset-bottom));gap:7px}#go,#again{height:47px}header{top:calc(6px + env(safe-area-inset-top))}h1{font-size:21px}#hint{font-size:13px}}
+@media(orientation:landscape) and (max-height:540px){main{max-width:none}header,footer{left:65%;right:2%}header{top:8%}footer{bottom:10%}h1{font-size:17px}#go{font-size:14px;letter-spacing:0}}
+</style>
+</head>
+<body>
+<main>
+<canvas id="cv" aria-hidden="true"></canvas>
+<header><div><h1>星しずくの池</h1><small id="stage"></small></div>
+<button type="button" id="sound" aria-label="音の切り替え"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3Z"/><path class="on" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="off" d="m16 10 6 5m0-5-6 5"/></svg></button></header>
+<footer><div id="progress"></div><div id="hint" role="status"></div>
+<button type="button" id="again" aria-label="最初から聴き直す" hidden><svg viewBox="0 0 24 24"><path d="M4 10a8.4 8.4 0 1 1 1 7M4 4v6h6"/></svg></button>
+<button type="button" id="go">お手本を聴く</button></footer>
+</main>
+<script>
+'use strict';
+// web-parts の保存部品
+  function createStore(key, defaults, { delay = 250, validate = () => true, onError } = {}) {
+    if (typeof key !== "string" || !key) throw new TypeError("A storage key is required");
+
+    function report(error) {
+      if (onError) onError(error);
+    }
+
+    function serialize(value) {
+      const json = JSON.stringify(value);
+      if (json === undefined || !validate(JSON.parse(json))) {
+        throw new TypeError("Invalid storage value");
+      }
+      return json;
+    }
+
+    const initial = serialize(defaults);
+    let current = initial;
+    let dirty = false;
+    let timer;
+    let destroyed = false;
+
+    try {
+      const saved = window.localStorage.getItem(key);
+      if (saved !== null) current = serialize(JSON.parse(saved));
+    } catch (error) {
+      report(error);
+    }
+
+    function get() {
+      return JSON.parse(current);
+    }
+
+    function flush() {
+      clearTimeout(timer);
+      if (!dirty) return true;
+      try {
+        window.localStorage.setItem(key, current);
+        dirty = false;
+        return true;
+      } catch (error) {
+        report(error);
+        return false;
+      }
+    }
+
+    function onVisibility() {
+      if (document.hidden) flush();
+    }
+
+    function set(value) {
+      if (destroyed) throw new Error("Store has been destroyed");
+      current = serialize(value);
+      dirty = true;
+      clearTimeout(timer);
+      if (delay !== null) timer = setTimeout(flush, delay);
+      return get();
+    }
+
+    if (delay !== null) {
+      window.addEventListener("pagehide", flush);
+      document.addEventListener("visibilitychange", onVisibility);
+    }
+    return {
+      get,
+      set,
+      update: change => set(change(get())),
+      reset: () => set(JSON.parse(initial)),
+      flush,
+      destroy() {
+        destroyed = true;
+        window.removeEventListener("pagehide", flush);
+        document.removeEventListener("visibilitychange", onVisibility);
+        return flush();
+      }
+    };
+}
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+
+/* --- canvasリサイズ（DPR対応・回転追従） --- */
+function resize() {
+  const r = cv.parentElement.getBoundingClientRect();
+  DPR = Math.min(window.devicePixelRatio || 1, 2); // 2超は重いだけ
+  W = r.width; H = r.height;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 60));
+function ensureAudio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { return } }
+  if (AC && AC.state === 'suspended') AC.resume().catch(()=>{ /* 音が使えなくても光で遊べる */ });
+}
+let AC, master;
+const go=$('go'), again=$('again'), sound=$('sound'), main=document.querySelector('main');
+const quiet=matchMedia('(prefers-reduced-motion: reduce)');
+const book=createStore('hoshishizuku.v1',{level:0,music:true},{
+ validate:v=>Number.isInteger(v.level)&&v.level>=0&&v.level<=5&&typeof v.music==='boolean',
+ onError:()=>{ $('stage').dataset.warning='・保存不可' }
+});
+let {level,music}=book.get();
+const songs=['012','2031','1302','32013','021302'];
+const names=['夕なぎ','月の小舟','ほたるの道','星のさざ波','夜明けの歌'];
+const flowers=[
+ [.23,.434,'桃色','#ff86ba',523.25],[.745,.405,'水色','#6deaff',659.25],
+ [.305,.718,'紫','#bd91ff',784],[.786,.686,'金色','#ffbe52',1046.5]
+];
+const pads=flowers.map((f,i)=>{
+ const b=document.createElement('button');
+ b.className='flower'; b.setAttribute('aria-label',f[2]+'の花へ');
+ b.onclick=()=>{if(mode==='play'){target=i;near=-1;mode='sail';ui()}};
+ main.insertBefore(b,main.querySelector('footer')); return b
+});
+let mode=level===5?'end':'idle', pos=0, near=-1,target=-1,flash=-1,until=0,next=0;
+let x=.5,y=.57,last=0;
+function bell(i){
+ if(!music||!AC||AC.state!=='running')return;
+ if(!master){master=AC.createGain();master.connect(AC.destination)}
+ const t=AC.currentTime;
+ for(const [ratio,volume,decay] of [[1,.14,1.55],[2.01,.042,.69],[3.99,.012,.24]]){
+   const o=AC.createOscillator(),g=AC.createGain();
+   o.frequency.value=flowers[i][4]*ratio;
+   g.gain.setValueAtTime(0,t);
+   g.gain.linearRampToValueAtTime(volume,t+.012);
+   g.gain.exponentialRampToValueAtTime(.0001,t+decay);
+   o.connect(g);g.connect(master);o.start(t);o.stop(t+decay+.01);
+ }
+}
+function save(){book.set({level,music});book.flush()}
+sound.onclick=()=>{
+ music=!music;
+ if(music)ensureAudio();
+ if(master)master.gain.value=music?1:0;
+ if(music)bell(1);
+ save();ui();
+};
+function ui(){
+ const song=songs[level]||'';
+ $('stage').textContent=(level===5?'終曲　星の夜':('第'+(level+1)+'曲　'+names[level]))+($('stage').dataset.warning||'');
+ sound.setAttribute('aria-pressed',music);
+ const ready=mode==='play'&&near>=0;
+ const [hint,label]={
+  idle:['花が光る順番を覚えよう','お手本を聴く'],
+  listen:['光る花を順番に見てね','♪　演奏中'],
+  sail:['花のそばまで移動中','舟をこいでいます'],
+  play:ready?[flowers[near]?.[2]+'の花に着いたよ','♪　花を鳴らす']:['光った順に花をタップして舟を動かそう','花を選んでね'],
+  miss:['音が違ったよ。もう一度聴いてみよう','お手本を聴く'],
+  win:['きれいに奏でられたよ！','次の曲を聴く'],
+  end:['すべての曲が池に響いたよ','最初の曲から遊ぶ']
+ }[mode];
+ $('hint').textContent=hint;go.textContent=label;go.classList.toggle('ready',ready);
+ go.disabled=['sail','listen','play'].includes(mode)&&!ready;
+ again.hidden=mode!=='play'&&mode!=='sail';again.disabled=mode==='sail';
+ pads.forEach(b=>b.disabled=mode!=='play');
+ const count=mode==='win'||mode==='end'?pos:song.length;
+ $('progress').replaceChildren(...Array.from({length:count},(_,i)=>{
+  const dot=document.createElement('i');
+  if(i<pos)dot.className='lit';
+  return dot
+ }));
+}
+function listen(){
+ if(music)ensureAudio();
+ if(level===5){level=0;save()}
+ mode='listen';near=target=flash=-1;x=.5;y=.57;pos=0;
+ next=performance.now()+360;ui()
+}
+again.onclick=listen;
+go.onclick=()=>{
+ if(mode!=='play'){listen();return}
+ if(near<0)return;
+ if(music)ensureAudio();
+ flash=near;until=performance.now()+580;bell(near);
+ if(+songs[level][pos]!==near){mode='miss';pos=0}
+ else if(++pos===songs[level].length){
+  level++;save();mode=level===5?'end':'win';
+ }
+ near=-1;ui()
+};
+function update(t,dt){
+ if(t>until)flash=-1;
+ if(mode==='listen'&&t>=next){
+  if(pos===songs[level].length){mode='play';pos=0}
+  else {flash=+songs[level][pos++];bell(flash);until=t+630;next=t+930}
+  ui()
+ }
+ if(mode==='sail'){
+  const [a,b]=flowers[target],dx=a+(a<.5?.155:-.155)-x,dy=b+.025-y;
+  const step=quiet.matches?1:dt*.00085;
+  if(Math.hypot(dx,dy)<=step){
+   x+=dx;y+=dy;near=target;mode='play';ui()
+  }else{const r=step/Math.hypot(dx,dy);x+=dx*r;y+=dy*r}
+ }
+}
+const c=ctx, tau=2*Math.PI;
+function oval(a,b,w,h,color,rot=0){
+ c.beginPath();c.ellipse(a,b,w,h,rot,0,tau);c.fillStyle=color;c.fill()
+}
+function path(d,color,stroke,width=1){
+ const p=new Path2D(d);
+ if(color){c.fillStyle=color;c.fill(p)}
+ if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke(p)}
+}
+function grad(y1,y2,...colors){
+ const g=c.createLinearGradient(0,y1,0,y2);
+ colors.forEach((s,i)=>g.addColorStop(i/(colors.length-1),s));return g
+}
+function glow(a,b,r,col){
+ const g=c.createRadialGradient(a,b,0,a,b,r);g.addColorStop(0,col);g.addColorStop(1,col.slice(0,7)+'00');
+ oval(a,b,r,r,g)
+}
+function star(a,b,r,color='#fff5bc'){
+ c.save();c.translate(a,b);c.scale(r,r);
+ path('M0 -1 Q.08 -.1 .74 0 Q.08 .1 0 1 Q-.08 .1 -.74 0 Q-.08 -.1 0 -1',color);c.restore()
+}
+let seed;
+function rnd(){seed=seed*16807%2147483647;return seed/2147483647}
+function scenery(){
+ seed=178;
+ c.fillStyle=grad(0,224,'#111637','#343477','#85549d','#ffac92');c.fillRect(0,0,414,228);
+ for(let i=0;i<115;i++)oval(rnd()*414,rnd()*192,rnd()+.2,.85,'#fffcebaf');
+ for(const [a,b,r] of [[47,116,6],[125,156,4],[296,97,6],[342,152,8],[178,101,3],[256,169,3]])star(a,b,r);
+ glow(207,147,105,'#ffcb7bcc');oval(207,147,39,39,grad(108,186,'#fffde2','#ffdc95'));
+ for(let i=0;i<28;i++)oval(rnd()*414,157+rnd()*49,10+rnd()*47,rnd()*1.8,'#ffccc35a');
+ path('M0 164Q45 134 112 181T238 198Q315 138 414 162V238H0Z','#584780');
+ path('M0 163Q85 171 145 206T293 197Q354 160 414 182V232H0Z','#35366b');
+ c.fillStyle=grad(220,794,'#ae76aa','#454992','#29447e','#15516b','#182e57','#101831');c.fillRect(0,220,414,574);
+ for(let i=0;i<340;i++){
+  const a=rnd()*414,b=222+rnd()*460;
+  oval(a,b,2+rnd()*17,.3+rnd(),i%3?'#84f5ff24':'#13134338')
+ }
+ for(let i=0;i<108;i++){
+  const b=rnd()**2*285;
+  c.globalAlpha=.82*(1-b/285);
+  oval(207+(rnd()-.5)*(60+b*.36),221+b,2+rnd()*26,.45+rnd()*1.2,'#ffda9d')
+ }
+ c.globalAlpha=1;
+ for(let side=0;side<2;side++){
+  c.save();if(side){c.translate(414,0);c.scale(-1,1)}
+  for(let j=0;j<36;j++){
+   const a=rnd()*151,b=224-a*.025,h=(1-a/160)*(20+76*rnd());
+   for(let k=0;k<4;k++){
+    const u=b-h+k*h*.19,w=h*(.09+.023*k);
+    path('M'+a+' '+u+'l'+w+' '+h*.44+'h'+(-2*w)+'Z','#1b2451')
+   }
+  }
+  path('M0 210Q114 211 177 223Q84 224 0 242Z','#161e48');
+  for(let j=0;j<17;j++)oval(rnd()*124,225+rnd()*12,rnd()*33,1.1,'#202351a6');
+  for(let j=0;j<6;j++){const a=rnd()*131,b=215+rnd()*6;glow(a,b,8,'#ffaf5d99');oval(a,b,1.6,1.5,'#ffdf88')}
+  for(let j=0;j<35;j++){
+   const a=rnd()*86,b=725+rnd()*80,h=55+rnd()*215-a*1.4;
+   c.save();c.translate(a,b);c.rotate(rnd()*.97-.58);
+   path('M0 0Q-19 -55 0 '+(-h)+'Q-6 -60 11 0Z',j%3?'#101932':'#133252');
+   c.restore()
+  }
+  c.restore()
+ }
+ for(let j=0;j<43;j++){
+  const a=rnd()*414,b=255+rnd()*392;
+  if(j%4===0)star(a,b,3+rnd()*4);
+  else{glow(a,b,8,'#85fcf98a');oval(a,b,1,1,'#bcffff')}
+ }
+ for(const [a,b,r] of [[8,301,25],[39,276,13],[385,454,26],[412,470,17],[47,486,19],[10,500,29],[350,632,20],[387,621,29],[74,629,17]]){
+  oval(a,b+3,r,r*.43,'#132844');oval(a,b,r,r*.43,grad(b-10,b+5,'#409699','#165468'));
+  path('M'+a+' '+b+'l-25 -4 5 8Z','#223e70')
+ }
+ c.fillStyle=grad(600,731,'#10173000','#101730');c.fillRect(0,600,414,194)
+}
+function ring(a,b,w,h,color,width=1){
+ c.beginPath();c.ellipse(a,b,w,h,0,0,tau);c.strokeStyle=color;c.lineWidth=width;c.stroke()
+}
+function lotus(i,t){
+ const [a,b,,color]=flowers[i],active=flash===i,chosen=near===i||mode==='sail'&&target===i;
+ c.save();c.translate(a*414,b*794);
+ const wave=Math.sin(t*2+i);
+ glow(0,0,active?97:61,color+(active?'ff':'70'));
+ ring(0,10,51+wave*3,17+wave*2,chosen?'#99ffed':'#b5eaff88',chosen?3:1);
+ ring(0,10,41,12,'#ffffff77');
+ if(active){
+  glow(0,-10,77,'#fff8bfff');ring(0,-7,51,51,'#fff5af',3);
+  for(let j=0;j<8;j++)star(51*Math.cos(j*tau/8),-7+51*Math.sin(j*tau/8),8)
+ }
+ c.translate(0,wave*2);
+ oval(0,8,33,11,'#10374b');oval(0,5,34,11,grad(-7,16,'#6ae6c1','#207a7d'));
+ if(active)c.scale(1.22,1.22);
+ for(const angle of [0,-.6,.6,-1.13,1.13,-1.62,1.62,-.87,.87,-.32,.32]){
+  c.save();c.rotate(angle);
+  if(Math.abs(angle)===.87||Math.abs(angle)===.32)c.scale(.72,.62);
+  path('M0 6Q-20 -7 0 -33Q20 -7 0 6',grad(-33,5,'#fffde4',color,'#ae548c'),'#fffae6bb',1.1);
+  c.restore()
+ }
+ oval(0,1,10,5,'#ffc657');oval(0,-1,8,4,'#fff9ba');
+ star(0,-5,10,'white');
+ if(!active){
+  const shade=chosen?'#a2ffea':'#ffe7aa';
+  path('M-6 -51L0 -44L6 -51',null,shade,2.5)
+ }
+ c.restore()
+}
+function boat(t){
+ c.save();c.translate(x*414,y*794);
+ ring(0,13,43+Math.sin(t*2)*4,10,'#c2faff75');
+ oval(0,11,35,7,'#0e194e9e');
+ c.translate(0,1.9*Math.sin(2.4*t));c.rotate(.04*Math.sin(2*t));
+ path('M-38 -6Q0 -17 38 -6L20 6H-24Z','#7a3b46','#ffce8d',2);
+ oval(0,-10,13,16,'#fff3d6');
+ for(const s of [-1,1]){
+  oval(8*s,-38,5.8,16,'#fff8e5',s*.21);
+  oval(8*s,-39,2.7,11,'#ffb5ac',s*.21)
+ }
+ oval(0,-23,17,14,'#fff9e9');
+ for(const s of [-1,1]){
+  oval(7*s,-24,1.7,2.3,'#3e2946');oval(11*s,-20,3,1.8,'#ffb0a4')
+ }
+ path('M-2 -21L0 -19L2 -21Z','#85445b');
+ path('M-12 -13Q0 -7 12 -13L10 -8Q0 -4 -13 -9Z','#e95c55');
+ path('M-39 -7Q0 2 39 -7Q32 8 21 11H-20Q-33 8 -39 -7',grad(-6,12,'#ffb65b','#a14c45'),'#66354d',1.4);
+ path('M-39 -7Q0 3 39 -7',null,'#ffda85',3);
+ oval(-10,-5,4,3,'#fff9e9');oval(10,-5,4,3,'#fff9e9');
+ glow(25,-12,25,'#ffbf44ea');oval(25,-12,5,7,'#fff493');star(25,-12,10);
+ c.restore()
+}
+const bg=document.createElement('canvas');
+bg.width=828;bg.height=1588;
+const bc=bg.getContext('2d');
+function paintBackground(){
+ 
+ cv.width=828;cv.height=1588;c.scale(2,2);scenery();bc.drawImage(cv,0,0);resize()
+}
+function frame(now){
+ const dt=Math.min(60,now-last);last=now;
+ update(now,dt);
+ const t=quiet.matches?0:now/1000;
+ const wide=W>H&&H<=540, width=wide?W*.63:W;
+ c.save();c.fillStyle='#101730';c.fillRect(0,0,W,H);
+ c.scale(width/414,H/794);c.drawImage(bg,0,0,414,794);
+ for(let i=0;i<4;i++){
+  const [a,b]=flowers[i];
+  const left=a*width+'px';
+  if(pads[i].style.left!==left){
+   Object.assign(pads[i].style,{left,top:b*100+'%',width:width*.23+'px'})
+  }
+  lotus(i,t)
+ }
+ boat(t);
+ for(let j=0;j<13;j++){
+  c.globalAlpha=.55+.45*Math.sin(j*13+t*2);
+  star((j*137+26)%405,100+j*43+Math.sin(j+t)*5,3+j%4)
+ }
+ c.restore();requestAnimationFrame(frame)
+}
+paintBackground();ui();requestAnimationFrame(frame);
+</script>
+</body>
+</html>

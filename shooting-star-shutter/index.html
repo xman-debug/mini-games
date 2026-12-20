@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; padding:0; height:100%; background:#11112c; color:#e8eef7;
+    font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; overflow:hidden;
+    overscroll-behavior:none; }
+  /* 100dvh: iOS Safariのアドレスバー伸縮に追従する高さ */
+  #wrap { display:flex; flex-direction:column; height:100dvh; max-width:500px; margin:0 auto; }
+#wrap{background:#201c48;padding-top:env(safe-area-inset-top)}
+main{position:relative;flex:1;min-height:0;overflow:hidden}
+canvas{width:100%;height:100%;image-rendering:pixelated;display:block}
+header{position:absolute;top:12px;left:16px;right:16px;display:flex;align-items:center;gap:8px}
+button,.counter{font:inherit;font-weight:bold;border:2px solid #605d95;background:#211e4a;color:#fff7dd;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:8px;height:46px;min-width:46px;touch-action:manipulation}
+button{cursor:pointer;box-shadow:0 3px #110f33}
+button:active{transform:translateY(3px);box-shadow:none!important}
+button:focus-visible{outline:3px solid white}
+.counter{margin-right:auto;padding:0 12px;font-size:14px}
+.counter svg{color:#ffd681}
+b{font: bold 21px monospace;color:#ffda82}
+svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+h1{position:absolute;top:14%;width:100%;text-align:center;font-size:clamp(24px,7vw,34px);letter-spacing:.06em;color:#fff4d4;text-shadow:0 3px #ae639b,0 6px #201c48;margin:0;font-weight:900}
+h1 span{color:#ffda85}
+footer{text-align:center;border-top:3px solid #56528b;padding:18px 7% calc(26px + env(safe-area-inset-bottom));background:#201c48}
+p{font-size:clamp(14px,4vw,17px);font-weight:bold;margin:0 0 17px;color:#f2e8ff}
+#shot{width:100%;height:70px;border:3px solid #c5bbff;background:#8270d0;box-shadow:0 6px #514092,inset 0 -5px #705cbf;color:white;font-size:22px;letter-spacing:.1em;border-radius:20px;gap:14px}
+#shot.ready{color:#482845;background:#ffda7e;border-color:#fff1ae;box-shadow:0 6px #b86053,inset 0 -5px #ffab60}
+#shot svg{width:30px;height:30px}
+#notice{font-size:12px;color:#ffd89b}
+#flash{position:absolute;inset:0;pointer-events:none;background:#fff9df;opacity:0}
+@media(max-height:650px){footer{padding:10px 6% calc(12px + env(safe-area-inset-bottom))}p{margin-bottom:8px}#shot{height:54px}header{top:5px}h1{top:17%;font-size:22px}}
+@media(max-height:470px){h1{display:none}}
+</style><title>流れ星シャッター</title></head>
+<body><div id="wrap"><main>
+<canvas role="img" width="160" height="240" aria-label="屋根の上の白猫と、夜空を横切る流れ星"></canvas>
+<h1><span>流れ星</span>シャッター</h1>
+<header>
+<div class="counter"><svg viewBox="0 0 24 24"><path d="M5 3h16v15H5zM2 7v14h15M6 14l5-5 4 4 2-2 4 4"/><circle cx="16" cy="7" r="1"/></svg><b id="count">0</b>枚</div>
+<button type="button" id="sound" aria-label="音"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path id="waves"/></svg></button>
+<button type="button" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24"><path id="play" d="M8 5v14m8-14v14" stroke-width="4"/></svg></button>
+</header><div id="flash"></div></main>
+<footer><p role="status" id="hint"></p>
+<button type="button" id="shot"><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg><span id="label">撮影する</span></button>
+<div id="notice"></div></footer></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),CONFIG={storageKey:'neko-shutter-v1'};
+function warning(){$('notice').textContent='保存できないため、今回だけの記録です'}
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { warning(); return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {warning()} },
+};
+let photos = store.get(CONFIG.storageKey, 0);
+
+/* --- 音（WebAudio合成。初回タップで初期化しないとiOSで鳴らない） --- */
+let AC = null, soundOn = store.get(CONFIG.storageKey + ':sound', false);
+function ensureAudio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {audioError()} }
+  if (AC && AC.state === 'suspended') AC.resume().catch(audioError);
+}
+function beep(freq, dur = 0.09, type = 'sine', vol = 0.15) {
+  if (!soundOn || !AC) return;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, AC.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + dur);
+  o.connect(g).connect(AC.destination); o.start(); o.stop(AC.currentTime + dur);
+}
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+const bg=document.createElement('canvas');bg.width=160;bg.height=240;
+let c=bg.getContext('2d'),seed=78;
+function rand(n){seed=seed*16807%2147483647;return Math.floor(seed/2147483647*n)}
+function box(x,y,w,h,color){c.fillStyle=color;c.fillRect(Math.round(x),Math.round(y),w,h)}
+function cross(x,y,s,color){box(x-s,y,s*2+1,1,color);box(x,y-s,1,s*2+1,color)}
+function sprite(x,y,rows,palette,size=1){
+ rows.forEach((row,j)=>[...row].forEach((k,i)=>{if(palette[k])box(x+i*size,y+j*size,size,size,palette[k])}))
+}
+const sky=c.createLinearGradient(0,0,0,205);
+['#18183f','#292665','#474298','#9465b9','#ff9c98'].forEach((v,i)=>sky.addColorStop(i/4,v));
+box(0,0,160,240,sky);
+for(let i=0;i<155;i++)box(rand(160),rand(169),1,1,['#b7b0fb','#ffffff66','#ffcaae'][rand(3)]);
+for(const [x,y] of [[15,37],[40,72],[103,63],[146,49],[87,142],[127,131],[27,139],[59,53],[10,91]])cross(x,y,rand(2)+1,'#ffe5ad');
+function glow(x,y,r,col){let g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,'transparent');box(x-r,y-r,r*2,r*2,g)}
+glow(126,73,26,'#ffc98566');
+for(let y=-10;y<=10;y++)for(let x=-10;x<=10;x++)if(x*x+y*y<=104&&(x-5)**2+(y+4)**2>88)box(126+x,73+y,1,1,'#ffe49e');
+function cloud(x,y,w,h,top,shade){
+ for(let i=0;i<w;i+=3){
+ let a=Math.floor(h*(.65+.22*Math.cos(i*.25)+.12*Math.sin(i)) * Math.sin(i/w*Math.PI));
+ box(x+i,y-a,3,a,top);box(x+i,y-a+2,3,Math.max(0,a-2),shade)}
+ box(x-4,y,w+8,1,shade);box(x+w/2,y+3,Math.floor(w*.6),1,top)
+}
+cloud(-22,81,53,12,'#8271ca','#6156af');cloud(132,93,41,8,'#8974cf','#645ab1');
+cloud(-15,156,81,18,'#ef9ec2','#b87ac0');cloud(87,158,91,21,'#ffadc0','#c980bb');cloud(48,170,50,9,'#ffc1aa','#ef98a9');
+for(let l=0;l<2;l++)for(let x=-4;x<160;){
+ let w=8+rand(14),y=166+rand(18)+l*14,col=['#835993','#493d7d'][l];
+ box(x,y,w,60,col);box(x+3,y-4,4,5,col);
+ if(rand(2))for(let i=0;i<w/2;i++)box(x+i,y-i,w-2*i,1,col);
+ for(let j=x+2;j<x+w-2;j+=4)for(let k=y+3;k<211;k+=6)if(rand(3)===1)box(j,k,2,3,rand(2)?'#ffcc8e':'#ffa382');
+ x+=w+1
+}
+// Clock tower
+box(126,158,15,54,'#342d64');box(133,131,1,22,'#302957');
+for(let i=0;i<10;i++)box(133-i,137+i*2,1+i*2,2,'#302957');
+box(124,156,19,2,'#56448a');box(129,161,9,9,'#ffbe83');box(133,162,1,5,'#60385e');box(134,166,2,1,'#60385e');
+for(let i=0;i<6;i++)box(128+i*2,175,1,9,'#d48680');
+for(let i=0;i<52;i++){
+ box(4-i,177+i,1+2*i,1,'#272452');box(4+i,177+i,3,1,'#825b99');
+ box(158-i,186+i,2*i+1,1,'#292452')
+}
+box(17,201,7,10,'#ffb781');box(20,201,1,10,'#302957');box(17,205,7,1,'#302957');
+for(let j=0;j<5;j++)for(let i=-10;i<169;i+=14){
+ let x=i+j%2*7,y=210+j*7;box(x,y,14,7,'#171738');box(x,y,13,5,'#353068');box(x,y,12,1,'#665798');box(x,y+1,2,4,'#494182')
+}
+box(0,208,160,2,'#171738');box(0,208,160,1,'#bd7f9c');
+// Cat on the ridge
+sprite(57,161,[
+'...kk.......kk.....','...kwk.....kwk.....','...kpwkkkkkwpk.....','...kpwwwwwwwpk.....','..kwwwwwwwwwwwk....','..kwwwwwwwwwwwk....','..kswwwwwwwwwwk....','..kswwwwwwwwwsk....','...ksswwwwwwsk.....','....krrrrrrrk......','...rrhhhhhhhrk.....','..rhkksssssskk.....','.rrkkswwwwwwwk.....','rrrkswwwwwwwwsk....','hr.kswwwwwwwwsk....','...kswwwwwwwwsk....','..ksswwwwwwwwwsk...','..ksswwwwwwwwwsk...','..kssswwwwwwwssk...','...ksssssssssskk...','....kkkkkkkkkkk....'],{k:'#211c44',w:'#fff2dd',p:'#ffac99',s:'#c9bcea',r:'#d74565',h:'#ff826a'},2);
+sprite(79,196,['........kkk','.......kwwk','......kwwsk','kk...kwwsk.','wwkkkwwsk..','swwwwwsk...','ksssssk....','.kkkkk.....'],{k:'#211c44',w:'#fff2dd',s:'#c9bcea'},2);
+c=ctx;
+let x=12,target=80,paused=false,hold=0,success=false,lastT=performance.now(),direction=1;
+const inFrame=()=>Math.abs(Math.round(x)-target)<=15;
+function soundUI(){
+ $('sound').setAttribute('aria-pressed',String(soundOn));
+ $('waves').setAttribute('d',soundOn?'M16 8q4 4 0 8m3-11q7 7 0 14':'M16 10l5 5m0-5-5 5')
+}
+function audioError(){soundOn=false;soundUI();$('notice').textContent='音を再生できません'}
+function chime(notes){
+ if(!soundOn)return;
+ ensureAudio();if(!AC)return audioError();
+ notes.forEach((f,i)=>setTimeout(()=>{if(!paused&&!document.hidden){beep(f,1,'sine',.09);beep(f*2.01,.34,'sine',.022)}},i*145))
+}
+$('sound').onclick=()=>{soundOn=!soundOn;soundUI();chime([659,988]);store.set(CONFIG.storageKey+':sound',soundOn)};
+function pause(){
+ paused=!paused;
+ $('pause').setAttribute('aria-label',paused?'再開':'一時停止');
+ $('play').setAttribute('d',paused?'M7 5l11 7-11 7z':'M8 5v14m8-14v14');
+ draw()
+}
+$('pause').onclick=pause;
+$('shot').onclick=()=>{
+ if(paused)return pause();
+ if(hold)return;
+ success=inFrame();hold=success?1.24:.78;
+ if(success){photos++;store.set(CONFIG.storageKey,photos);chime([784,988,1175,1568])}
+ else chime([523,440]);
+ draw()
+};
+function update(dt){
+ if(paused||document.hidden)return;
+ if(hold){
+ hold=Math.max(0,hold-dt);
+ if(!hold&&success){
+ direction*=-1;x=direction>0?-9:169;
+ target=[80,52,105,68,94][photos%5]
+ }
+ return
+ }
+ x+=direction*dt*51;
+ if(x>172)x=-12;if(x< -12)x=172
+}
+function write(id,value){if($(id).textContent!==value)$(id).textContent=value}
+function draw(){
+ const ready=inFrame(),t=target,y=111,gold='#ffe391',ink=ready?gold:'#fff5e5';
+ c.drawImage(bg,0,0);
+ for(let i=0;i<160;i+=5)if(Math.abs(i-t)>16)box(i,y,2,1,'#fff4ff77');
+ box(t-15,y-15,31,31,ready?'#ffcf7044':'#251e573d');
+ for(let a of [-1,1])for(let b of [-1,1]){
+ box(t+a*16-1,y+b*16-(b===1?6:1),2,8,ink);
+ box(t+a*16-(a===1?6:1),y+b*16-1,8,2,ink)
+ }
+ for(let i=0;i<4;i++)box(t-3+i,y-24+i,7-i*2,1,gold);
+ const sx=Math.round(x);
+ for(let i=0;i<30;i++){
+ box(sx-direction*i,y-1,1,3,'rgba(255,185,91,'+(.9-i*.03)+')');
+ if(i%6<4)for(let a of [-4,4])box(sx-direction*i,y+a,1,1,'#ffe6ac99')
+ }
+ glow(sx,y,15,'#ffdd6999');
+ sprite(sx-8,y-8,['.......aa.......','.......aa.......','......abba......','......abba......','.....abbbba.....','aaaaabbbbbaaaaa.','.abbbbbbbbbbba..','..abbbbbbbbba...','...abbbbbbba....','....abbbbba.....','...abbbbbbba....','...abbbabbba....','....abba.abba...','..aba.....aba...','..aa.......aa...'],{a:'#ffb646',b:'#fff69e'});
+ if(hold&&success)for(let i=0;i<8;i++){
+ let r=19+10*(1.24-hold);cross(t+Math.cos(i*.785)*r,y+Math.sin(i*.785)*r,1,gold)
+ }
+ $('flash').style.opacity=hold?Math.max(0,(hold-(success?1.08:.66))*2):0;
+ $('shot').classList.toggle('ready',ready&&!paused);
+ write('count',String(photos));
+ write('hint',paused?'ひとやすみ中':hold?(success?'きらり！ 流れ星が撮れたよ':'枠の外だったよ。もう一度！'):ready?'いまだ！ シャッターを押そう':'星が白い枠に入ったらタップ');
+ write('label',paused?'再開する':hold?'撮影中…':'撮影する')
+}
+document.addEventListener('visibilitychange',()=>{lastT=performance.now()});
+function loop(t) {
+  const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+  update(dt); draw();
+  requestAnimationFrame(loop);
+}
+soundUI();draw();requestAnimationFrame(loop);</script></body></html>

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body{margin:0;background:#161936;color:#fff8ed;font: bold 16px "Hiragino Maru Gothic ProN","Yu Gothic",sans-serif}
+main{position:relative;isolation:isolate;overflow:hidden;margin:auto;max-width:510px;height:100vh;min-height:662px;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);background:linear-gradient(#191d48,#3c4084 30%,#996fa9 55%,#ffb593 72%,#65558f 83%,#26274f)}
+@supports(height:100dvh){main{height:100dvh}}
+canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+header,footer,.row{display:flex;align-items:center}
+header{padding:12px 16px 4px;gap:8px}
+h1{flex:1;font-size:21px;letter-spacing:2px;margin:0;display:flex;align-items:center;gap:7px}
+button{cursor:pointer;font:inherit;color:inherit;border:0;padding:0;min-height:44px;min-width:44px;touch-action:manipulation;background:none;border-radius:50%}
+header button,.round{background:#d8daff18;border:1px solid #fcefff50;font-size:21px}
+button:active:enabled{filter:brightness(.85)}
+#goal{text-align:center;color:#ffdf8c;letter-spacing:2px;font-size:14px}
+#goal strong{font: bold 40px Georgia;vertical-align:middle;margin:0 6px}
+.row{justify-content:center;gap:9px;margin-top:7px;color:#d7cff5}
+.slot{width:45px;height:45px;line-height:42px;text-align:center;border:1.5px dashed #e3dfff90;border-radius:14px;background:#1f235450;font-size:23px;color:#ffdf84}
+.full{border:1px solid #ffdc90;background:#725074}
+#total{font-size:28px;color:white;min-width:33px;text-align:center}
+#field{position:relative;flex:1;margin:0 3%;min-height:270px}
+.cloud{position:absolute;width:31%;height:78px;transform:translate(-50%,-50%);transition:opacity .25s;filter:drop-shadow(0 6px 7px #54316a40)}
+.cloud svg{width:100%;height:auto;display:block}
+.cloud span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#413766;font:bold 27px Georgia;padding-top:4px;gap:5px}
+.cloud span svg{width:25px}
+.cloud.chosen{filter:drop-shadow(0 0 10px #ffe272)}
+.chosen path.base{stroke:#ffcc53;stroke-width:4}
+.used{opacity:.45}
+#ship{position:absolute;pointer-events:none;width:35%;bottom:43%;left:50%;transform:translateX(-50%);transition:left .45s,bottom .45s,width .45s;filter:drop-shadow(0 6px 10px #4a204455)}
+#ship svg{display:block;margin:auto;max-height:24vh;width:100%}
+#msg{text-align:center;font-size:16px;letter-spacing:.5px;text-shadow:0 1px 4px #191739;margin:0 0 14px}
+nav{display:flex;align-items:center;gap:13px;padding:0 6%}
+.round{width:52px;height:52px;font-size:24px}
+#action{flex:1;height:58px;background:#ffda84;color:#472d46;box-shadow:0 5px #c68556,inset 0 2px #fff3ba;border-radius:21px;font-size:18px;letter-spacing:1px}
+#action:disabled{background:#595984;color:#d9d7f0;box-shadow:0 5px #353559,inset 0 1px #8887ac}
+.round:disabled{opacity:.4}
+footer{justify-content:space-between;padding:21px 8% 15px;color:#dbd8f6;font-size:13px;letter-spacing:1px}
+dialog{background:#fff5e3;border:0;border-radius:26px;color:#393460;width:min(340px,90%);padding:26px;line-height:1.8}
+dialog::backdrop{background:#121236b5}
+dialog h2{margin:0}
+dialog button{background:#474680;border-radius:14px;width:100%;margin-top:8px}
+#defs{position:absolute;width:0;height:0}
+@media(max-height:730px){header{padding-top:4px}footer{padding-block:14px 8px}#ship svg{max-height:21vh}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style><title>星の舟旅</title></head>
+<body><main>
+<canvas></canvas>
+<svg id="defs" aria-hidden="true"><defs>
+<linearGradient id="fog" x2="0" y2="1"><stop stop-color="#ffffef"/><stop offset=".68" stop-color="#fff3ed"/><stop offset="1" stop-color="#e5cfee"/></linearGradient>
+<linearGradient id="red" x2=".25" y2="1"><stop stop-color="#ffa171"/><stop offset=".5" stop-color="#fb6866"/><stop offset="1" stop-color="#b33e66"/></linearGradient>
+<path id="star" d="M15 2Q16 1 17 4L20 10 27 11Q30 12 27 15L22 20 23 27Q23 29 20 28L15 25 8 28Q6 29 6 26L7 20 2 15Q0 12 3 11L10 10Z" fill="#ffcc53" stroke="#df9144" stroke-width="1.5"/>
+</defs></svg>
+<header><h1><svg width="31" height="34" viewBox="0 0 32 34"><path fill="#ffdc85" d="M18 3A14 14 0 1 0 30 22Q6 26 18 3"/><use href="#star" transform="translate(19 3) scale(.43)"/></svg>星の舟旅</h1>
+<button type="button" id="sound" aria-label="音楽">♫</button><button type="button" id="help" aria-label="遊び方">？</button></header>
+<div id="goal">目標 <strong></strong> 個</div>
+<div class="row"><div class="slot"></div>＋<div class="slot"></div>＋<div class="slot"></div>＝<div id="total"></div></div>
+<section id="field">
+<div id="ship"><svg viewBox="0 0 140 208">
+<g stroke="#663859" stroke-width="3"><path d="M26 96L48 184M114 96L92 184M49 106L57 180M91 106L83 180"/>
+<path fill="url(#red)" d="M48 128C-12 67 4 6 70 5C136 6 152 67 92 128Z"/></g>
+<path fill="#fff0bc" d="M49 126C5 44 37 7 70 7C103 7 135 44 91 126Z"/>
+<path fill="url(#red)" d="M62 128Q36 20 70 7Q104 20 78 128Z"/>
+<path d="M13 70Q23 101 35 80Q53 103 56 83Q70 105 84 83Q88 103 105 80Q117 101 127 70" stroke="#9a4860" stroke-width="2" fill="none"/>
+<g fill="#ffe497"><circle cx="35" cy="81" r="4"/><circle cx="105" cy="81" r="4"/><circle cx="56" cy="84" r="4"/><circle cx="84" cy="84" r="4"/><rect x="44" y="120" width="52" height="10" rx="5" stroke="#823e51" stroke-width="2"/></g>
+<use href="#star" transform="translate(54 39) scale(1.1)"/>
+<g stroke="#603550" stroke-width="2.6"><path fill="#fff3df" d="M52 181Q44 164 58 155C44 125 64 123 66 152H74C76 122 96 126 82 155Q96 164 88 181Z"/>
+<path fill="#e69a51" d="M44 178H96L90 198Q88 204 70 204Q52 204 50 198Z"/><rect x="41" y="175" width="58" height="9" rx="4" fill="#ffc774"/></g>
+<g fill="#462745"><circle cx="61" cy="165" r="2.3"/><circle cx="79" cy="165" r="2.3"/><path d="M67 168h6l-3 3Z"/></g>
+<path stroke="#ff9c92" stroke-width="4" stroke-linecap="round" d="M55 169h3M82 169h3"/>
+<path stroke="#af6045" stroke-width="3" d="M54 190h32M58 197h24"/>
+</svg></div></section>
+<p id="msg" role="status"></p>
+<nav><button type="button" class="round" id="undo" aria-label="一手戻す">↶</button><button type="button" id="action">星を集める</button><button type="button" class="round" id="reset" aria-label="この空をやり直す">⟳</button></nav>
+<footer><span id="level"></span><span id="save"></span></footer>
+<dialog><h2>星の集め方</h2><p>雲をタップして気球で移動。金色のボタンで、その雲の星を全部もらえます。</p><p>違う雲を３つ選んで、合計を目標ぴったりにしよう。移動だけなら何度でも自由です。</p><p>↶ は一手戻す、⟳ は今の空の最初から。</p><button type="button">空に戻る</button></dialog>
+<script>
+const CONFIG={storageKey:'starVoyage1'}
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true } catch {return false} },
+};
+
+/* --- 音（WebAudio合成。初回タップで初期化しないとiOSで鳴らない） --- */
+let AC = null, soundOn = store.get(CONFIG.storageKey + ':sound', true);
+function ensureAudio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { return } }
+  if (AC && AC.state === 'suspended') AC.resume().catch(()=>{});
+}
+const $=s=>document.querySelector(s), key=CONFIG.storageKey
+function sky(){
+ const c=$('canvas'), w=c.clientWidth,h=c.clientHeight
+ c.width=w*2;c.height=h*2
+ const g=c.getContext('2d');g.scale(2,2)
+ let seed=562,r=()=> (seed=seed*16807%2147483647)/2147483647
+ for(let i=0;i<175;i++){
+  let x=r()*w,y=r()*h*.68,a=r();if(y<165&&x>50&&x<w-50)continue
+  g.fillStyle='rgba(255,247,200,'+(.2+a*.75)+')'
+  if(a>.92){g.beginPath();for(let k=0;k<8;k++){let b=k*Math.PI/4,d=k%2?1.3:5;g.lineTo(x+d*Math.sin(b),y+d*1.5*Math.cos(b))}g.fill()}
+  else g.fillRect(x,y,a*2+.5,a*2+.5)
+ }
+ for(let j=0;j<3;j++){
+  let x=[.22,.94,.93][j]*w,y=[.24,.38,.23][j]*h
+  let grad=g.createLinearGradient(x,y,x-78,y+44);grad.addColorStop(0,'#ffffff00');grad.addColorStop(1,'#fff6d3')
+  g.fillStyle=grad;g.beginPath();g.moveTo(x,y);g.lineTo(x-78,y+44);g.lineTo(x-76,y+46);g.fill()
+ }
+ for(let i=0;i<32;i++){
+  g.fillStyle='#fff1d027';g.beginPath();g.ellipse(r()*w,h*(.55+r()*.17),r()*73,1+r()*4,0,0,7);g.fill()
+ }
+ ;['#a47499','#795f91','#524b7d','#32345f','#23264b'].forEach((color,j)=>{
+  g.fillStyle=color;g.beginPath();g.moveTo(0,h)
+  for(let x=0;x<=w+2;x+=2){
+   let y=h*(.72+j*.033+.04*Math.sin(3*x/w)+.016*Math.cos(x/29+j*3)+.008*Math.sin(x/10+j)) +r()*3
+   g.lineTo(x,y)
+   if(j>=2&&r()<.35){let t=6+r()*35;for(let k=0;k<3;k++){g.lineTo(x-t*.16,y-k*t*.25);g.lineTo(x,y-t*.55-k*t*.25);g.lineTo(x+t*.16,y-k*t*.25)}g.lineTo(x,y)}
+  }
+  g.lineTo(w,h);g.fill()
+ })
+ for(let i=0;i<75;i++){g.fillStyle=r()<.6?'#ffdd9266':'#ffdf9b';g.fillRect(w*r(),h*(.79+r()*.055),2,2)}
+}
+sky();window.addEventListener('resize',sky)
+function music(notes){
+ if(!soundOn)return
+ ensureAudio();if(!AC)return
+ notes.forEach((n,i)=>[1,2.01,4.05].forEach((p,j)=>{
+ const t=AC.currentTime+i*.145,o=AC.createOscillator(),v=AC.createGain()
+ o.frequency.value=n*p;v.gain.setValueAtTime(.0001,t);v.gain.linearRampToValueAtTime([.105,.03,.009][j],t+.009)
+ v.gain.exponentialRampToValueAtTime(.0001,t+1.4/(1+j))
+ o.connect(v);v.connect(AC.destination);o.start(t);o.stop(t+1.45)
+ }))
+}
+function stage(level){
+ let nums=[2,6,4,3,8],goal=13
+ if(level>1){
+  let pool=Array.from({length:Math.min(14,7+level)},(_,i)=>i+1)
+  const pick=a=>a.splice(Math.floor(Math.random()*a.length),1)[0]
+  nums=nums.map(()=>pick(pool))
+  let a=nums.slice();goal=pick(a)+pick(a)+pick(a)
+ }
+ return {level,nums,goal,taken:[]}
+}
+let s=store.get(key,null)
+if(!s||!Array.isArray(s.nums)||s.nums.length!==5||!Array.isArray(s.taken)||s.taken.length>3||!s.taken.every(i=>Number.isInteger(i)&&i>=0&&i<5))s=stage(1)
+let selected=-1,flying=false,timer
+const ship=$('#ship'),act=$('#action'),sound=$('#sound')
+const clouds=[[17,39],[83,39],[17,79],[50,68],[83,79]].map(([x,y],i)=>{
+ let b=document.createElement('button')
+ b.className='cloud';b.style.left=x+'%';b.style.top=y+'%'
+ b.innerHTML='<svg viewBox="0 0 120 76"><path class="base" fill="url(#fog)" stroke="#fffbec" stroke-width="3" d="M27 68C-3 68-3 28 22 28C23 12 40 7 51 15C66 -4 94 8 95 28C123 27 125 68 95 68Z"/></svg><span><svg viewBox="0 0 30 30"><use href="#star"/></svg><b></b></span>'
+ b.onclick=()=>{
+  if(selected===i)return
+  selected=i;flying=true;music([523,659]);clearTimeout(timer)
+  ship.style.left=x+'%';ship.style.bottom='calc('+(100-y)+'% + 23px)';ship.style.width='19%'
+  draw();timer=setTimeout(()=>{flying=false;draw()},460)
+ }
+ $('#field').append(b);return b
+})
+function home(){
+ clearTimeout(timer);selected=-1;flying=false;ship.removeAttribute('style');draw()
+}
+function draw(){
+ const {nums,goal,taken,level}=s,n=taken.length,total=taken.reduce((a,i)=>a+nums[i],0),end=n===3,win=end&&total===goal
+ $('#goal strong').textContent=goal;$('#total').textContent=total
+ document.querySelectorAll('.slot').forEach((b,i)=>{b.classList.toggle('full',i<n);b.textContent=i<n?nums[taken[i]]:''})
+ clouds.forEach((b,i)=>{
+ let used=taken.includes(i)
+ b.disabled=used||end;b.classList.toggle('used',used);b.classList.toggle('chosen',selected===i)
+ b.querySelector('b').textContent=used?'✓':nums[i];b.setAttribute('aria-label',used?'収集済み':nums[i]+'個の雲')
+ })
+ $('#level').textContent='第 '+level+' 夜'
+ $('#undo').disabled=$('#reset').disabled=!n||win
+ act.disabled=!end&&(selected<0||flying)
+ act.textContent=end?(win?'次の夜へ →':'もう一度'):flying?'移動中…':selected<0?'星を集める':'星を '+nums[selected]+' 個集める'
+ $('#msg').textContent=end?(win?'ぴったり！ 夜空がきらめいた':Math.abs(goal-total)+' 個'+(total>goal?'多いよ':'足りないよ')+'。↶ で戻せるよ'):selected>=0?(flying?'雲へ向かっています':total+' ＋ '+nums[selected]+' ＝ '+(total+nums[selected])):n?'残り '+(3-n)+' 雲で、あと '+(goal-total)+' 個':'雲をタップ！ ３つの合計を '+goal+' に'
+ if(!end&&selected<0&&goal-total<=0)$('#msg').textContent='目標を超えるよ。↶ で戻そう'
+ sound.textContent=soundOn?'♫':'♪̸';sound.setAttribute('aria-pressed',soundOn)
+ $('#save').textContent=store.set(key,s)?'クリア '+(level-1+Number(win))+' 夜':'保存できません'
+ act.onclick=()=>{
+ if(end)s=stage(win?level+1:level)
+ else taken.push(selected)
+ const clear=taken.length===3&&taken.reduce((a,i)=>a+nums[i],0)===goal
+ music(end?[523,784]:clear?[523,659,784,1047,1319,1568]:[659,784,1047]);home()
+ }
+}
+$('#undo').onclick=()=>{s.taken.pop();music([659,523]);home()}
+$('#reset').onclick=()=>{s.taken=[];music([784,523]);home()}
+sound.onclick=()=>{soundOn=!soundOn;store.set(key+':sound',soundOn);if(!soundOn&&AC)AC.suspend().catch(()=>{});music([523,659,784]);draw()}
+$('#help').onclick=()=>$('dialog').showModal()
+$('dialog button').onclick=()=>$('dialog').close()
+draw()
+</script></main></body></html>

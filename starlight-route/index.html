@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>星あかり航路</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#091c32;color:#fff5db;font: bold 15px system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding: max(14px,env(safe-area-inset-top)) 18px max(12px,env(safe-area-inset-bottom));background:radial-gradient(ellipse at 50% 41%,#15516a,transparent 66%),linear-gradient(#0e2042,#092c43 65%,#091c32);min-height:100svh}
+header,section,footer,.moves{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font: bold 25px serif;letter-spacing:2px;margin:0}
+small{display:block;color:#ffda84;letter-spacing:3px;font: bold 11px system-ui}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:none;min-height:46px;min-width:46px;border-radius:16px;touch-action:manipulation}
+button:active:enabled{transform:translateY(2px)}
+button:focus-visible{outline:3px solid #fff}
+header button{border:1px solid #68889e;border-radius:50%;font-size:22px}
+header div:last-child{display:flex;gap:8px}
+section{margin:16px 0 0;border-block:1px solid #ffffff30;padding:8px 6px;font-size:14px;color:#b7dce2}
+b{font-size:22px;color:#ffda84;margin:0 3px}
+#chart{display:block;width:100%;max-height: min(48svh,410px);overflow:visible}
+#hint{text-align:center;margin:0 0 14px;line-height:1.6;min-height:25px}
+.moves button,#light{width:100%;background:#a2e2de;color:#10354a;box-shadow:0 4px #4d969f;font-size:19px;min-height:68px}
+.moves span{display:block;font-size:13px}
+#light{margin-top:16px;min-height:56px;background:#ffda84;box-shadow:0 4px #c9874b}
+button:disabled,#light:disabled{cursor:default;background:#24425a;color:#b9cfda;box-shadow:none}
+footer{margin-top:12px;color:#c4dce6}
+footer button:disabled{background:none;color:#8da6b5}
+dialog{background:#12354c;color:inherit;border:1px solid #679ba6;border-radius:24px;max-width:min(360px,90vw);padding:24px;line-height:1.8}
+dialog::backdrop{background:#041124bb}
+dialog button{background:#ffda84;color:#12354c;width:100%}
+h2{margin:0;color:#ffda84}
+#warning{text-align:center;font-size:13px}
+@media(max-width:365px),(max-height:710px){main{padding:10px 12px}h1{font-size:21px}section{margin-top:8px;padding:4px}#chart{max-height:45svh}#hint{font-size:13px;margin-bottom:6px}.moves button{min-height:54px}#light{margin-top:12px;min-height:48px}footer{margin-top:5px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><small id="stage"></small><h1>星あかり航路</h1></div>
+<div><button type="button" id="sound" aria-label="音を切り替える" aria-pressed="false">♩</button><button type="button" id="help" aria-label="遊び方">？</button></div></header>
+<section aria-label="進行状況"><div>残り <b id="left"></b> 手</div><div>点灯 <b id="count"></b> / 3</div><div>現在 <b id="pos"></b> 番</div></section>
+<svg id="chart" viewBox="0 0 380 380" role="img" aria-label="時計回りに進む12の港とアザラシの舟">
+<defs>
+<radialGradient id="halo"><stop stop-color="#ffcf62" stop-opacity=".65"/><stop offset="1" stop-color="#ffcf62" stop-opacity="0"/></radialGradient>
+<linearGradient id="fur" x2="0" y2="1"><stop stop-color="#fff9e7"/><stop offset="1" stop-color="#b4dce0"/></linearGradient>
+<path id="star" d="M0-30 Q3-30 10-15 L29-11 Q32-9 19 6 L20 24 Q19 28 0 19 Q-19 28-20 24 L-19 6 Q-32-9-29-11 L-10-15 Q-3-30 0-30Z"/>
+<path id="spark" d="M0-9Q1-1 7 0Q1 1 0 9Q-1 1-7 0Q-1-1 0-9" fill="#ffe7a0"/>
+</defs>
+<g id="sky"></g>
+<circle cx="190" cy="190" r="151" fill="none" stroke="#88c6ce" stroke-width="2" stroke-dasharray="3 6"/>
+<g fill="#91d5da" id="arrows"></g>
+<circle cx="190" cy="183" r="112" fill="#0b374f" opacity=".7"/>
+<circle cx="190" cy="183" r="110" fill="none" stroke="#4d8e9c" stroke-dasharray="1 6"/>
+<circle cx="237" cy="132" r="53" fill="url(#halo)" opacity=".45"/>
+<path fill="#ffde91" d="M243 104a27 27 0 1 0 20 40q-39 5-20-40"/>
+<use href="#spark" x="119" y="148"/><use href="#spark" x="204" y="95"/><use href="#spark" x="270" y="164"/>
+<g stroke-linejoin="round" stroke-linecap="round" stroke="#102e44" stroke-width="3">
+<path fill="#834b38" d="M104 214Q180 225 276 207L247 247H136Z"/>
+<path fill="#db8050" d="M113 220L267 214L251 237L136 242Z"/>
+<path fill="#f87960" d="M151 188Q112 173 103 191L120 191L116 201L155 197"/>
+<path fill="url(#fur)" d="M139 223Q131 203 145 183C120 124 208 107 221 156Q227 173 219 185Q239 204 225 223Z"/>
+<path fill="#ff775a" d="M144 182Q174 199 220 181L223 193Q177 212 140 193Z"/>
+<path fill="#30748e" d="M146 139Q119 117 152 114Q184 100 188 128Z"/>
+<path fill="#fff3d7" d="M143 133L189 122L193 131L146 143Z"/>
+<circle cx="160" cy="163" r="4"/><circle cx="202" cy="160" r="4"/>
+<g fill="#ffac92" stroke="none"><ellipse cx="151" cy="173" rx="7" ry="4"/><ellipse cx="211" cy="170" rx="7" ry="4"/></g>
+<ellipse cx="182" cy="171" rx="16" ry="10" fill="#fff9ed" stroke="none"/>
+<path d="M177 166L186 166L182 170Z" fill="#102e44"/>
+<path d="M174 172Q178 177 182 170Q187 177 191 171" fill="none" stroke-width="2"/>
+<path d="M99 209Q182 222 280 202L275 214Q192 233 104 220Z" fill="#ffc37b"/>
+<path fill="#cee8e7" d="M165 205Q159 235 145 222Q139 217 149 204M200 203Q208 234 221 220Q224 211 215 201"/>
+<path d="M244 209V165Q251 150 261 164" fill="none" stroke="#ffc07a"/>
+<circle cx="261" cy="181" r="35" fill="url(#halo)"/>
+<rect x="252" y="168" width="18" height="22" rx="5" fill="#fff1a1"/>
+<path fill="#ff945f" d="M248 172L260 161L274 172Z"/>
+</g>
+<path d="M100 241Q114 249 130 241T160 241T190 241T220 241T250 241T280 241V258Q190 320 100 245" fill="#103c53"/>
+<path d="M100 241Q114 249 130 241T160 241T190 241T220 241T250 241T280 241M137 257h24m9 9h40m11-10h14" stroke="#75cbd1" stroke-width="3" stroke-linecap="round" fill="none"/>
+<g id="ports" text-anchor="middle" font-size="19"></g>
+</svg>
+<p id="hint" role="status"></p>
+<div class="moves"><button type="button" id="two">2つ進む<span></span></button><button type="button" id="three">3つ進む<span></span></button></div>
+<button type="button" id="light">星の港で点灯</button>
+<footer><button type="button" id="undo">↶ 1手戻す</button><button type="button" id="retry">⟳ やり直す</button></footer>
+<p id="warning" hidden></p>
+</main>
+<dialog id="rules"><h2>星の港に灯りを</h2><p>アザラシ船長と、星印の港を３つ巡ろう。赤い丸が今いる港です。</p><p>１手で時計回りに２つか３つ進みます。12番の次は１番。通り過ぎた港には、もう一周して戻れます。</p><p>星に着いたら「灯りをともす」をタップ。点灯に手数はかかりません。６手以内に全部ともせば次の夜へ。</p><button type="button" id="close">航路に戻る</button></dialog>
+<script>
+"use strict";
+const el=id=>document.getElementById(id), warning=el("warning");
+  function createStore(key) {
+    let storage;
+    let raw = null;
+    let memoryOnly = false;
+
+    function useMemory() {
+      memoryOnly = true;
+      warning.textContent = "このページ内だけに保持中。閉じるか再読み込みすると、ここでの変更は失われます。";
+      warning.hidden = false;
+    }
+
+    try {
+      storage = window.localStorage;
+      raw = storage.getItem(key);
+      // 起動時に書き込み可否も確かめる。読めても書けない環境を先に知るため。
+      storage.setItem(key + ".probe", "1");
+      storage.removeItem(key + ".probe");
+    } catch {
+      useMemory();
+    }
+
+    let saved;
+    if (raw !== null) {
+      try {
+        saved = JSON.parse(raw);
+      } catch {
+        warning.textContent = "保存データを読み取れなかったため、初期値を表示しています。";
+        warning.hidden = false;
+      }
+    }
+
+    let current = JSON.stringify(restoreState(saved));
+    return {
+      get: () => JSON.parse(current),
+      set(value) {
+        current = JSON.stringify(value);
+        if (memoryOnly) return "memory";
+        try {
+          storage.setItem(key, current);
+          warning.hidden = true;
+          return "stored";
+        } catch {
+          useMemory();
+          return "memory";
+        }
+      }
+    };
+  }
+
+const fresh=(night=1,sound=false)=>({night,sound,moves:[],lit:[]});
+const port=n=>(n+11)%12+1;
+function position(moves){return port(moves.reduce((a,b)=>a+b,0))}
+function restoreState(s){
+ if(s && Number.isSafeInteger(s.night)&&s.night>0&&typeof s.sound==="boolean"&&Array.isArray(s.moves)&&s.moves.length<=6&&s.moves.every(n=>[2,3].includes(n))&&Array.isArray(s.lit)&&s.lit.every(i=>Number.isInteger(i)&&i>0&&i<=s.moves.length))return s;
+ return fresh();
+}
+const save=createStore("hoshi-kouro.v1");
+let state=save.get(),audio;
+const routes=[[2,7,1],[3,9,2],[5,11,4],[6,10,3],[4,9,1],[3,7,10],[5,10,1],[6,11,2],[2,8,4],[3,8,1],[4,10,3],[5,9,2]];
+function chime(notes){
+ if(!state.sound)return;
+ try{
+ audio??=new AudioContext();
+ audio.resume().catch(silent);
+ notes.forEach((hz,i)=>[1,2.01,3.98].forEach((ratio,j)=>{
+ const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.19;
+ o.frequency.value=hz*ratio;
+ g.gain.setValueAtTime(.0001,t);
+ g.gain.exponentialRampToValueAtTime([.095,.025,.009][j],t+.008);
+ g.gain.exponentialRampToValueAtTime(.0001,t+1.7/(j+1));
+ o.connect(g).connect(audio.destination);o.start(t);o.stop(t+1.8);
+ }));
+ }catch{silent()}
+}
+function silent(){state.sound=false;render();el("hint").textContent="音を再生できません。消音で続けられます。"}
+for(let i=0;i<80;i++){
+ const x=(i*137+15)%380,y=(i*i*7+53*i+8)%380;
+ el("sky").innerHTML+='<circle fill="#aff0ec" opacity=".55" cx="'+x+'" cy="'+y+'" r="'+(i%3*.45+.5)+'"/>';
+}
+for(let i=0;i<12;i++)el("arrows").innerHTML+='<path transform="rotate('+(15+i*30)+' 190 190)" d="M184 33L196 39L184 45L187 39Z"/>';
+function progress(){
+ const {night,sound,moves,lit}=state,n=moves.length,p=position(moves);
+ const goals=routes[(night-1)%routes.length],done=lit.map(i=>position(moves.slice(0,i)));
+ const todo=goals.filter(x=>!done.includes(x)),here=todo.includes(p),win=!todo.length,over=n===6&&!here;
+ return {night,sound,n,p,goals,done,todo,here,win,over};
+}
+function render(){
+ const {night,sound,n,p,goals,done,todo,here,win,over}=progress();
+ el("stage").textContent="第 "+night+" 夜";
+ el("left").textContent=6-n;el("pos").textContent=p;el("count").textContent=3-todo.length;
+ el("sound").textContent=sound?"♫":"♩";
+ el("sound").style.color=sound?"#ffda84":"#bed4de";
+ el("sound").setAttribute("aria-pressed",String(sound));
+ el("sound").setAttribute("aria-label",sound?"音を切る":"音を入れる");
+ const ports=el("ports");
+ ports.replaceChildren();
+ function shape(parent,tag,attributes){
+   const node=document.createElementNS(ports.namespaceURI,tag);
+   for(const [key,value] of Object.entries(attributes))node.setAttribute(key,value);
+   parent.append(node);
+   return node;
+ }
+ for(let i=1;i<=12;i++){
+ const a=Math.PI*i/6,x=190+151*Math.sin(a),y=190-151*Math.cos(a);
+ const goal=goals.includes(i),litUp=done.includes(i),active=i===p;
+ const group=shape(ports,"g",{transform:"translate("+x+" "+y+")"});
+ if(litUp||active)shape(group,"circle",{r:43,fill:"url(#halo)"});
+ if(goal)shape(group,"use",{href:"#star",fill:litUp?"#fff2bd":"#ffcf63",stroke:"#ffe59a","stroke-width":2});
+ if(!goal||active)shape(group,"circle",{r:goal?16:21,fill:active?"#ff9178":"#123c54",stroke:active?"#fff1cd":"#568ca0","stroke-width":2});
+ shape(group,"text",{y:7,fill:active||goal?"#102b40":"#e4f4f6"}).textContent=i;
+ if(litUp){
+ shape(group,"circle",{cx:17,cy:-16,r:11,fill:"#126354"});
+ shape(group,"path",{d:"M12-16l4 4 7-8",stroke:"white","stroke-width":3,fill:"none"});
+ }
+ }
+ el("hint").textContent=win?"３つとも点灯！ "+n+"手で夜の海を照らしたよ":here?p+"番の星に到着！ 点灯は手数ゼロ":over?"あと"+todo.length+"灯。1手戻してみよう":"時計回りに "+todo.join("・")+" 番の星を巡ろう";
+ for(const [id,d] of [["two",2],["three",3]]){
+ el(id).lastElementChild.textContent='→ '+port(p+d)+'番'+(todo.includes(port(p+d))?" ★":"");
+ el(id).disabled=win||n===6||here;
+ }
+ el("light").disabled=!here&&!win&&!over;
+ el("light").textContent=win?"次の夜へ →":over?"もう一度挑戦":here?"★ 灯りをともす":"☆ 星の港で点灯";
+ el("undo").disabled=el("retry").disabled=!n;
+ save.set(state);
+}
+function move(d){state.moves.push(d);chime([d===2?523:659,784]);render()}
+el("two").onclick=()=>move(2);
+el("three").onclick=()=>move(3);
+el("light").onclick=()=>{
+ const {win,over}=progress();
+ if(win)state=fresh(state.night+1,state.sound);
+ else if(over)state=fresh(state.night,state.sound);
+ else state.lit.push(state.moves.length);
+ chime(state.lit.length===3?[523,659,784,1046,1318]:[659,784,1046]);render();
+};
+el("retry").onclick=()=>{state=fresh(state.night,state.sound);render()};
+el("undo").onclick=()=>{state.moves.pop();state.lit=state.lit.filter(i=>i<=state.moves.length);render()};
+el("sound").onclick=()=>{state.sound=!state.sound;if(!state.sound&&audio)audio.suspend().catch(silent);chime([523,659,784]);render()};
+el("help").onclick=()=>el("rules").showModal();
+el("close").onclick=()=>el("rules").close();
+render();
+</script>
+</body>
+</html>
