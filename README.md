@@ -1,5 +1,7 @@
 # mini-games
 
+> Nine small, gentle browser games in single HTML files. AI-assisted development.
+
 ブラウザでそのまま遊べる、ゆるいミニゲーム9点の詰め合わせです。時間制限に追われず、1手戻しややり直しでゆっくり考えて遊べるものが中心です。
 
 各フォルダの `index.html` をブラウザで開くだけで使えます。ビルド不要、外部ライブラリ・外部通信なしの単一HTMLです。入力内容や進行状況は、ブラウザの localStorage に保存されるものがあります（サーバーには送信されません）。
